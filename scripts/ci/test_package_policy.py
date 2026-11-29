@@ -51,6 +51,26 @@ class PackagePolicyTests(unittest.TestCase):
                 ["BeplyDemo/Controller/Demo.php", "BeplyDemo/Init.php", "BeplyDemo/facturascripts.ini"],
             )
 
+    def test_internal_debt_and_marketing_never_ship(self) -> None:
+        # DEUDA.md (deuda con responsables, a veces clientes y agentes) y landing/ (precios, competencia)
+        # viven en el repo por contrato de la skill de plugins, pero no son del cliente.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._plugin(tmp)
+            (root / "DEUDA.md").write_text("D01 pendiente", encoding="utf-8")
+            (root / "landing").mkdir()
+            (root / "landing" / "DECISION.md").write_text("precio y plan", encoding="utf-8")
+            (root / "landing" / "claims.json").write_text("{}", encoding="utf-8")
+            (root / "Controller").mkdir()
+            (root / "Controller" / "DEUDA.md").write_text("nested debt", encoding="utf-8")
+            (root / "Controller" / "Demo.php").write_text("<?php\n", encoding="utf-8")
+            (root / "Assets" / "landing").mkdir(parents=True)
+            (root / "Assets" / "landing" / "hero.css").write_text("/* runtime asset */", encoding="utf-8")
+            self.assertEqual(
+                self._names(root, tmp),
+                ["BeplyDemo/Assets/landing/hero.css", "BeplyDemo/Controller/Demo.php",
+                 "BeplyDemo/Init.php", "BeplyDemo/facturascripts.ini"],
+            )
+
     def test_policy_keeps_only_the_declared_scripts_subdirectory(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = self._plugin(tmp)

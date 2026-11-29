@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- El ZIP del plugin ya no lleva `DEUDA.md` (en cualquier carpeta) ni la carpeta raíz `landing/`: siguen en Git por contrato de la skill de plugins, pero contienen deuda con responsables y precios, y no son del cliente. Afecta a cada plugin cuando suba su `contract_sha` (TAREA-812, BricoDepotIntegration 1.1).
+
 - El contrato CI comprueba el mismo SHA fijado para release y promocion en los plugins.
 
 - Exigir el proveedor de tools desde la primera tool, pack o runtime tool; los plugins sin tools solo necesitan el manifiesto.

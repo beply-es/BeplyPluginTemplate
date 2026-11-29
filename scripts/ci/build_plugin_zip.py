@@ -24,6 +24,7 @@ EXCLUDED_ROOTS = {
     "Tests",
     "tests",
     "coverage-html",
+    "landing",
     "playwright-report",
     "test-results",
 }
@@ -31,6 +32,7 @@ EXCLUDED_NAMES = {
     "README.md",
     "CLAUDE.md",
     "AGENTS.md",
+    "DEUDA.md",
     ".gitignore",
     "package.json",
     "package-lock.json",
