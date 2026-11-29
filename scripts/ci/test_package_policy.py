@@ -65,10 +65,17 @@ class PackagePolicyTests(unittest.TestCase):
             (root / "Controller" / "Demo.php").write_text("<?php\n", encoding="utf-8")
             (root / "Assets" / "landing").mkdir(parents=True)
             (root / "Assets" / "landing" / "hero.css").write_text("/* runtime asset */", encoding="utf-8")
+            # Exact, case-sensitive names: neighbours of the excluded ones still ship.
+            for neighbour in ("landing2", "Landing"):
+                (root / neighbour).mkdir()
+                (root / neighbour / "x.css").write_text("/* runtime asset */", encoding="utf-8")
+            (root / "DEUDA.md.bak").write_text("not the debt file", encoding="utf-8")
+            (root / "deuda.md").write_text("not the debt file", encoding="utf-8")
             self.assertEqual(
                 self._names(root, tmp),
                 ["BeplyDemo/Assets/landing/hero.css", "BeplyDemo/Controller/Demo.php",
-                 "BeplyDemo/Init.php", "BeplyDemo/facturascripts.ini"],
+                 "BeplyDemo/DEUDA.md.bak", "BeplyDemo/Init.php", "BeplyDemo/Landing/x.css",
+                 "BeplyDemo/deuda.md", "BeplyDemo/facturascripts.ini", "BeplyDemo/landing2/x.css"],
             )
 
     def test_policy_keeps_only_the_declared_scripts_subdirectory(self) -> None:
