@@ -53,6 +53,61 @@ en la propia plantilla pública, que conserva su CI hospedada gratuita comparand
 `github.repository`; en cualquier copia esa rama nunca se cumple.
 `validate-template-contract.mjs` rechaza cualquier otra forma.
 
+## Dependencias de CI (`.beply/ci-dependencies.json`)
+
+Si los tests del plugin necesitan otros plugins de Beply (por ejemplo, un SAT que usa Proyectos y
+StockAvanzado), se declaran en `.beply/ci-dependencies.json`. El fichero es del plugin: la
+sincronización nunca lo crea ni lo sobrescribe. Sin él, o con `plugins` vacío, la CI es la de
+siempre: los huecos de checkout se saltan y el runtime recibe solo el plugin.
+
+```json
+{
+  "schema": 1,
+  "plugins": [
+    {
+      "repository": "beply-es/BeplyProyectos",
+      "ref": "<commit de 40 hex>",
+      "folder": "BeplyProyectos",
+      "sshKeySecret": "BEPLY_PROYECTOS_READ_KEY"
+    }
+  ]
+}
+```
+
+- `repository`: solo `beply-es/<repo>`, distinto del propio plugin.
+- `ref`: un commit exacto. No valen ramas ni tags, para que la CI no cambie sin un commit del plugin.
+- `folder`: el nombre de la carpeta en `Plugins/`, que es el `name` del `facturascripts.ini` de la
+  dependencia.
+- `sshKeySecret`: el **nombre** del secreto de Actions con la deploy key de solo lectura de ese
+  repositorio. Tiene que seguir el patrón `BEPLY_<REPO>_READ_KEY`. El valor nunca va en el fichero.
+  GitHub lo enmascara en los logs y el checkout no lo deja guardado (`persist-credentials: false`).
+- Como mucho 4 dependencias.
+
+Antes de clonar, cada job pesado comprueba que exista cada secreto nombrado. Ese paso solo recibe
+el nombre y un `true`/`false` (`secrets[…] != ''`), nunca el valor. Si falta alguno, el job queda en
+rojo con «Falta el secreto X»: nunca hace un checkout anónimo ni se salta la dependencia.
+
+`scripts/ci/read-ci-dependencies.mjs` valida la lista en Quality Contract. Si es inválida, Quality
+Contract falla y ningún job pesado arranca. Unit, Runtime y E2E clonan cada dependencia junto al
+plugin. Runtime y E2E pasan `CI_PLUGIN_FOLDERS=<plugin>,<deps>` y `CI_PLUGIN_DEPENDENCIES=<deps>` a
+`setup-runtime.php`. Con dependencias, `setup-runtime.php` prepara el core y la empresa antes de
+activar los plugins, y crea las tablas de todos en varias pasadas, porque unas apuntan a las de
+otro plugin. Sin dependencias, la secuencia no cambia. `test_ci_dependencies.mjs` y
+`test_ci_dependencies_workflow.py` fijan ambas cosas.
+
+El servidor de E2E (`php -S`) usa el mismo PHP que el runtime de tenant: el JIT apagado
+(`opcache.jit_buffer_size=0`) y `memory_limit=256M`. setup-php enciende el JIT, y PHP 8.2 en arm64
+da segfault con él al servir BeplyServicios. En el runtime de tenant el JIT no está activo, así que
+apagarlo en CI no esconde nada: alinea la CI con PROD. Si el servidor cae, el job imprime su estado
+de salida y el final de su log.
+
+El resto de la preparación propia del plugin no necesita la plantilla:
+
+- **Clases comunes de los tests runtime.** El `bootstrap` de `phpunit.runtime.xml.dist` (que no se
+  sincroniza) apunta a un fichero del plugin en `Test/`, que carga `.github/ci/runtime-bootstrap.php`
+  y después sus clases.
+- **Datos fijos de E2E.** Van en `globalSetup` y `globalTeardown` de Playwright, dentro de `tests/`.
+
 ## Gates
 
 `Tests` valida:
@@ -180,7 +235,33 @@ El ZIP debe incluir `facturascripts.ini` y version coherente. La plataforma deja
 
 ## Consumo desde un plugin
 
-El plugin conserva adapters finos y fija el contrato revisado por SHA completo:
+El plugin conserva adapters finos y fija el contrato revisado por SHA completo.
+
+Para la puerta previa de verificación de tag inmutable (`verify_tests`), el plugin invoca el workflow reutilizable `reusable-release-tag-gate.yml` fijado por SHA (sin `actions/checkout`, sin caché, con permisos mínimos `actions: read` y `contents: read`):
+
+```yaml
+jobs:
+  verify_tests:
+    name: Verify Tests Workflow
+    uses: beply-es/BeplyPluginTemplate/.github/workflows/reusable-release-tag-gate.yml@0123456789abcdef0123456789abcdef01234567
+    with:
+      expected_repo: beply-es/MiPlugin
+      expected_jobs: '["guardrails","unit","e2e"]'
+```
+
+Esta puerta rechaza cualquier ref que no sea tag (`github.ref_type != 'tag'` o `github.ref != refs/tags/<tag>`), comprueba que `refs/tags/<tag>` pela exactamente a `github.sha`, falla cerrado si existe una rama homónima `refs/heads/<tag>` o si la consulta devuelve un error HTTP distinto de `404` (`500`/`403`) o un payload inesperado en HTTP `200`, y exige un run verde más reciente de `Tests` disparado por `push` del tag con exactamente todos los `expected_jobs` en `completed/success`. Para recuperar un fallo de `Tests` sobre un tag existente se relanza el run de `push` del tag (nunca un `workflow_dispatch` de `Tests`).
+
+`scripts/ci/release_tag_gate_contract.py` (requiere `PyYAML==6.0.2`) valida que `expected_jobs` y `optional_jobs` casan exactamente con los nombres reales de job expandidos de `tests.yml` (incluyendo `strategy.matrix` con `include`/`exclude` y el sufijo ` (vals)` de GitHub Actions). Cada repositorio consumidor puede ejecutarlo en su CI (job `guardrails` o `quality_contract`), importando `validate_consumer_release_tag_gate(...)` o directamente por CLI:
+
+```bash
+python3 scripts/ci/release_tag_gate_contract.py \
+  --release .github/workflows/release.yml \
+  --tests .github/workflows/tests.yml \
+  --expected-repo beply-es/MiPlugin \
+  --matrix .beply/facturascripts-matrix.json  # opcional si tests.yml usa fs_refs
+```
+
+Para la publicación del candidato inmutable:
 
 ```yaml
 jobs:
@@ -191,6 +272,8 @@ jobs:
 ```
 
 La promocion usa el workflow reutilizable equivalente con el mismo SHA. El
+plugin fija ambos workflows a ese mismo SHA de 40 caracteres y lo pasa como
+`contract_sha`; la plantilla se llama a si misma en local. El
 template es publico y no requiere un secreto de checkout; los tokens de
 catalogo y de lectura de evidencia privada siguen siendo obligatorios y
 fail-closed. No se copia packaging, transporte, parsing de evidencia ni logica

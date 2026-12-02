@@ -360,7 +360,11 @@ class ReleaseAdapterMigrationTests(unittest.TestCase):
         (workflow_dir / "tests.yml").write_text(
             "validate-template-contract.mjs\n"
             "validate-docs-impact.mjs\n"
-            "v2026.3\nv2026.2\n",
+            "read-facturascripts-matrix.mjs\n"
+            "        facturascripts-ref: ${{ fromJSON(needs.quality_contract.outputs.fs_refs) }}\n"
+            "        facturascripts-ref: ${{ fromJSON(needs.quality_contract.outputs.fs_refs) }}\n"
+            "        facturascripts-ref: ${{ fromJSON(needs.quality_contract.outputs.fs_refs) }}\n"
+            "        facturascripts-ref: ${{ fromJSON(needs.quality_contract.outputs.fs_refs) }}\n",
             encoding="utf-8",
         )
         return subprocess.run(
@@ -541,7 +545,8 @@ class SourceProvenanceCarrierTests(unittest.TestCase):
                     git("remote", "add", "origin", str(root / "origin.git"))
                     git("push", "origin", "HEAD:refs/heads/main", "refs/tags/v1.2")
                     result = subprocess.run(["bash", "-c", guard], cwd=root,
-                                            env={**env, "GITHUB_EVENT_NAME": event,
+                                            env={**env, "GH_TOKEN": "synthetic",
+                                                 "GITHUB_EVENT_NAME": event,
                                                  "GITHUB_REF_NAME": "v1.2", "GITHUB_SHA": sha},
                                             capture_output=True, text=True)
                     self.assertEqual(result.returncode == 0, allowed, result.stdout + result.stderr)
@@ -589,11 +594,54 @@ class SourceProvenanceCarrierTests(unittest.TestCase):
         self.assertIn("workflow_dispatch", validate["run"])
         self.assertIn('test "${GITHUB_REF_TYPE}" = "tag"', validate["run"])
 
+    TEMPLATE_WORKFLOW_PIN = re.compile(
+        r"beply-es/BeplyPluginTemplate/\.github/workflows/"
+        r"(reusable-immutable-plugin-candidate|reusable-promote-immutable-plugin-candidate)"
+        r"\.yml@([0-9a-f]{40})"
+    )
+
+    def _template_call(self, workflow: str, job_key: str) -> dict:
+        doc = yaml.safe_load((self.ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8"))
+        return doc["jobs"][job_key]
+
     def test_template_release_never_claims_tag_publisher_provenance_for_a_local_call(self) -> None:
-        release = yaml.safe_load((self.ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))
-        job = release["jobs"]["publish_immutable_candidate"]
-        self.assertTrue(job["uses"].startswith("./"))
-        self.assertIs(job["with"]["submit_source_provenance"], False)
+        job = self._template_call("release.yml", "publish_immutable_candidate")
+        if job["uses"].startswith("./"):
+            self.assertIs(job["with"]["submit_source_provenance"], False)
+
+    def test_release_and_promotion_call_one_template_contract(self) -> None:
+        release = self._template_call("release.yml", "publish_immutable_candidate")
+        promote = self._template_call("promote-prod.yml", "promote")
+        ini = (self.ROOT / "facturascripts.ini").read_text(encoding="utf-8")
+        is_template = re.search(r"^name\s*=\s*[\"']?BeplyPluginTemplate[\"']?\s*$", ini, re.MULTILINE) is not None
+        if is_template:
+            # The template calls its own workflows; a plugin never may.
+            self.assertEqual(release["uses"], "./.github/workflows/reusable-immutable-plugin-candidate.yml")
+            self.assertEqual(promote["uses"], "./.github/workflows/reusable-promote-immutable-plugin-candidate.yml")
+            self.assertEqual(release["with"]["contract_sha"], "${{ github.sha }}")
+            self.assertEqual(promote["with"]["contract_sha"], "${{ github.sha }}")
+            return
+        release_pin = self.TEMPLATE_WORKFLOW_PIN.fullmatch(release["uses"])
+        promote_pin = self.TEMPLATE_WORKFLOW_PIN.fullmatch(promote["uses"])
+        self.assertIsNotNone(release_pin, release["uses"])
+        self.assertIsNotNone(promote_pin, promote["uses"])
+        self.assertEqual(release_pin.group(1), "reusable-immutable-plugin-candidate")
+        self.assertEqual(promote_pin.group(1), "reusable-promote-immutable-plugin-candidate")
+        self.assertEqual(promote_pin.group(2), release_pin.group(2), "release and promotion must pin one template revision")
+        self.assertEqual(release["with"]["contract_sha"], release_pin.group(2))
+        self.assertEqual(promote["with"]["contract_sha"], promote_pin.group(2))
+        for workflow in ("release.yml", "promote-prod.yml"):
+            doc = yaml.safe_load((self.ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8"))
+            for key, job in doc["jobs"].items():
+                uses = job.get("uses")
+                if not isinstance(uses, str):
+                    continue
+                if "BeplyPluginTemplate" not in uses and "immutable-plugin-candidate" not in uses:
+                    continue
+                pin = self.TEMPLATE_WORKFLOW_PIN.fullmatch(uses)
+                self.assertIsNotNone(pin, f"{workflow}:{key} calls the template without an exact SHA pin: {uses}")
+                self.assertEqual(pin.group(2), release_pin.group(2), f"{workflow}:{key} pins another template revision")
+                self.assertEqual((job.get("with") or {}).get("contract_sha"), pin.group(2), f"{workflow}:{key}")
 
 
 class DevCandidateCatalogReadbackTests(unittest.TestCase):
@@ -661,21 +709,10 @@ esac
         publish = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]["publish"]
         return publish, next(step for step in publish["steps"] if step.get("id") == step_id)
 
-    def _script(self, attested_checksum: str) -> str:
-        values = {
-            "steps.attestation.outputs.artifact_checksum": attested_checksum,
-            "steps.attestation.outputs.artifact_signature": "fixture-signature",
-            "steps.attestation.outputs.artifact_signature_key_id": "fixture-key",
-            "steps.attestation.outputs.sbom_url": "plugins/dev/fixture.sbom.json",
-            "steps.attestation.outputs.sbom_checksum": "sha256:" + "f" * 64,
-            "steps.attestation.outputs.artifact_policy_version": "fixture-policy",
-        }
-
-        def render(match: re.Match) -> str:
-            self.assertIn(match.group(1), values, "unrendered workflow expression in upload_dev")
-            return values[match.group(1)]
-
-        return re.sub(r"\$\{\{\s*([^}]+?)\s*\}\}", render, self._step()[1]["run"])
+    def _script(self) -> str:
+        script = self._step()[1]["run"]
+        self.assertNotIn("${{", script, "upload_dev must read its inputs from env")
+        return script
 
     def _run(self, rows=None, *, kind="plugin_version", post_code="201", get_code="200",
              pending=None, checksum=None, file_size=None, attestation="false", provenance="false",
@@ -746,6 +783,12 @@ esac
             "FILE_SIZE": str(file_size if file_size is not None else len(payload)),
             "RELEASE_TRACK": "main",
             "HAS_ATTESTATION": attestation,
+            "ARTIFACT_CHECKSUM": declared,
+            "ARTIFACT_SIGNATURE": "fixture-signature",
+            "ARTIFACT_SIGNATURE_KEY_ID": "fixture-key",
+            "SBOM_URL": "plugins/dev/fixture.sbom.json",
+            "SBOM_CHECKSUM": "sha256:" + "f" * 64,
+            "ARTIFACT_POLICY_VERSION": "fixture-policy",
             "SOURCE_PUBLISHED_AT": "2026-10-08T00:00:00Z",
             "SUBMIT_SOURCE_PROVENANCE": provenance,
             "SOURCE_PROVENANCE_ENVIRONMENT": "dev",
@@ -767,7 +810,7 @@ esac
         )
         if result.returncode == 0:
             result = subprocess.run(
-                ["bash", "--noprofile", "--norc", "-e", "-c", self._script(declared)],
+                ["bash", "--noprofile", "--norc", "-e", "-c", self._script()],
                 env=env, capture_output=True, text=True, check=False, timeout=60,
             )
         calls = (directory / "calls").read_text().splitlines()
@@ -1051,4 +1094,118 @@ class RuntimePhpContractTests(unittest.TestCase):
         self.assertIs(job.get("continue-on-error"), True)
         setup = next(step for step in job["steps"] if str(step.get("uses", "")).startswith("shivammathur/setup-php@"))
         self.assertEqual(str(setup["with"]["php-version"]), "8.4")
+
+
+class WorkflowShellInjectionContractTests(unittest.TestCase):
+    """Verify plugin identity validation before GITHUB_OUTPUT and zero ${{ }} interpolation in run:."""
+
+    ROOT = Path(__file__).resolve().parents[2]
+    WORKFLOWS_DIR = ROOT / ".github/workflows"
+
+    def _get_step(self, workflow_name: str, job_name: str, step_name: str) -> dict:
+        doc = yaml.safe_load((self.WORKFLOWS_DIR / workflow_name).read_text(encoding="utf-8"))
+        for step in doc["jobs"][job_name]["steps"]:
+            if step.get("name") == step_name:
+                return step
+        self.fail(f"Step {step_name!r} not found in {workflow_name}:{job_name}")
+
+    def _run_parse_identity_step(
+        self,
+        workflow_name: str,
+        job_name: str,
+        ini_content: str,
+        ref_name: str,
+    ) -> tuple[subprocess.CompletedProcess[str], str]:
+        step = self._get_step(workflow_name, job_name, "Parse and validate plugin identity")
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            (tmp_path / "facturascripts.ini").write_text(ini_content, encoding="utf-8")
+            gh_output = tmp_path / "github_output.txt"
+            gh_output.write_text("", encoding="utf-8")
+            env = {
+                "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                "GITHUB_OUTPUT": str(gh_output),
+                "GITHUB_REF_NAME": ref_name,
+                "RELEASE_TAG": ref_name,
+            }
+            proc = subprocess.run(
+                ["bash", "-c", step["run"]],
+                cwd=tmp_path,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            return proc, gh_output.read_text(encoding="utf-8")
+
+    def test_parse_and_validate_plugin_identity_rejects_malicious_name_and_version(self) -> None:
+        targets = (
+            ("reusable-immutable-plugin-candidate.yml", "source_provenance"),
+            ("reusable-promote-immutable-plugin-candidate.yml", "promote"),
+        )
+        malicious_cases = (
+            ("command_substitution_name", "name = 'x$(id)'\nversion = 1.0\n", "v1.0"),
+            ("unquoted_command_sub_name", "name = x$(id)\nversion = 1.0\n", "v1.0"),
+            ("semicolon_version", "name = BeplyTest\nversion = '1.0;id'\n", "v1.0;id"),
+            ("digit_leading_name", "name = 9BadPlugin\nversion = 1.0\n", "v1.0"),
+            ("hyphen_name", "name = Bad-Plugin\nversion = 1.0\n", "v1.0"),
+            ("overlong_name", f"name = {'A' * 65}\nversion = 1.0\n", "v1.0"),
+            ("non_numeric_version", "name = BeplyTest\nversion = 1.0-rc1\n", "v1.0-rc1"),
+            ("tag_mismatch", "name = BeplyPlugin_1\nversion = 2.3\n", "v2.4"),
+        )
+        for wf_name, job_name in targets:
+            step = self._get_step(wf_name, job_name, "Parse and validate plugin identity")
+            self.assertIn("LC_ALL=C", step["run"], f"{wf_name} must force LC_ALL=C for ASCII regex validation")
+            for case_name, ini_text, ref_name in malicious_cases:
+                with self.subTest(workflow=wf_name, case=case_name):
+                    proc, output = self._run_parse_identity_step(wf_name, job_name, ini_text, ref_name)
+                    self.assertNotEqual(
+                        proc.returncode,
+                        0,
+                        f"{wf_name}:{case_name} must fail closed, got rc=0 stdout={proc.stdout!r} output={output!r}",
+                    )
+                    self.assertEqual(
+                        output,
+                        "",
+                        f"{wf_name}:{case_name} must not write anything to GITHUB_OUTPUT before validation",
+                    )
+
+            with self.subTest(workflow=wf_name, case="valid_identity"):
+                proc, output = self._run_parse_identity_step(
+                    wf_name,
+                    job_name,
+                    "name = 'BeplyPlugin_1'\nversion = 2.3\n",
+                    "v2.3",
+                )
+                self.assertEqual(proc.returncode, 0, f"{wf_name} valid case failed: {proc.stderr!r}")
+                self.assertIn("name=BeplyPlugin_1\n", output)
+                self.assertIn("version=2.3\n", output)
+
+    def test_no_workflow_interpolates_step_outputs_or_expressions_in_run(self) -> None:
+        violations: list[str] = []
+        for wf_path in sorted(self.WORKFLOWS_DIR.glob("*.y*ml")):
+            doc = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
+            for job_id, job in (doc.get("jobs") or {}).items():
+                for idx, step in enumerate(job.get("steps") or []):
+                    run = step.get("run")
+                    if isinstance(run, str) and "${{" in run:
+                        exprs = re.findall(r"\$\{\{.*?\}\}", run, re.S)
+                        violations.append(
+                            f"{wf_path.name}:{job_id}:{step.get('name', f'step[{idx}]')} -> {exprs}"
+                        )
+        self.assertEqual(
+            violations,
+            [],
+            f"Workflow run: scripts must pass values via env:, never interpolate ${{{{ ... }}}}: {violations}",
+        )
+
+        build_step = self._get_step(
+            "reusable-immutable-plugin-candidate.yml",
+            "source_provenance",
+            "Build plugin ZIP exactly once",
+        )
+        build_env = build_step.get("env") or {}
+        self.assertEqual(build_env.get("PLUGIN_NAME"), "${{ steps.ini.outputs.name }}")
+        self.assertEqual(build_env.get("PLUGIN_VERSION"), "${{ steps.ini.outputs.version }}")
+
 

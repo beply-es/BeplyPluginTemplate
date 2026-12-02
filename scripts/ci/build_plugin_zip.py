@@ -14,6 +14,9 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 EXCLUDED_ROOTS = {
     ".git",
     ".github",
+    ".claude",
+    ".agents",
+    ".codex",
     "Doc",
     "docs",
     "scripts",
@@ -21,12 +24,15 @@ EXCLUDED_ROOTS = {
     "Tests",
     "tests",
     "coverage-html",
+    "landing",
     "playwright-report",
     "test-results",
 }
 EXCLUDED_NAMES = {
     "README.md",
     "CLAUDE.md",
+    "AGENTS.md",
+    "DEUDA.md",
     ".gitignore",
     "package.json",
     "package-lock.json",

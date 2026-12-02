@@ -15,11 +15,15 @@ Solo tooling comun y contratos de trabajo:
 - `AGENTS.md`;
 - boilerplate legal o referencias solo si todavia no existen.
 
+Los dos workflows reutilizables se sincronizan para que el contrato local coincida
+con la plantilla aunque el plugin la llame fijada por SHA.
+
 ## Que no se sincroniza automaticamente
 
 - codigo del plugin;
 - `Init.php`, modelos, controladores, vistas, tablas o assets;
 - `README.md`, `CHANGELOG.md` y `facturascripts.ini`;
+- `.beply/ci-dependencies.json`, la lista de plugins que clona la CI del plugin (ver `docs/CI-CD.md`);
 - `Tools/manifest.json` real del plugin;
 - documentacion de usuario real en `docs/user/`;
 - `impact-map`, URLs publicadas y matriz real de cobertura UI;

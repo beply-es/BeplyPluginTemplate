@@ -35,6 +35,49 @@ class PackagePolicyTests(unittest.TestCase):
             root = self._plugin(tmp)
             self.assertEqual(self._names(root, tmp), ["BeplyDemo/Init.php", "BeplyDemo/facturascripts.ini"])
 
+    def test_agent_instruction_files_never_ship(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._plugin(tmp)
+            (root / "AGENTS.md").write_text("agent guide", encoding="utf-8")
+            (root / "CLAUDE.md").write_text("agent guide", encoding="utf-8")
+            (root / "Controller").mkdir()
+            (root / "Controller" / "AGENTS.md").write_text("nested agent guide", encoding="utf-8")
+            (root / "Controller" / "Demo.php").write_text("<?php\n", encoding="utf-8")
+            for hidden in (".claude", ".agents", ".codex"):
+                (root / hidden).mkdir()
+                (root / hidden / "settings.json").write_text("{}", encoding="utf-8")
+            self.assertEqual(
+                self._names(root, tmp),
+                ["BeplyDemo/Controller/Demo.php", "BeplyDemo/Init.php", "BeplyDemo/facturascripts.ini"],
+            )
+
+    def test_internal_debt_and_marketing_never_ship(self) -> None:
+        # DEUDA.md (deuda con responsables, a veces clientes y agentes) y landing/ (precios, competencia)
+        # viven en el repo por contrato de la skill de plugins, pero no son del cliente.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._plugin(tmp)
+            (root / "DEUDA.md").write_text("D01 pendiente", encoding="utf-8")
+            (root / "landing").mkdir()
+            (root / "landing" / "DECISION.md").write_text("precio y plan", encoding="utf-8")
+            (root / "landing" / "claims.json").write_text("{}", encoding="utf-8")
+            (root / "Controller").mkdir()
+            (root / "Controller" / "DEUDA.md").write_text("nested debt", encoding="utf-8")
+            (root / "Controller" / "Demo.php").write_text("<?php\n", encoding="utf-8")
+            (root / "Assets" / "landing").mkdir(parents=True)
+            (root / "Assets" / "landing" / "hero.css").write_text("/* runtime asset */", encoding="utf-8")
+            # Exact, case-sensitive names: neighbours of the excluded ones still ship.
+            for neighbour in ("landing2", "Landing"):
+                (root / neighbour).mkdir()
+                (root / neighbour / "x.css").write_text("/* runtime asset */", encoding="utf-8")
+            (root / "DEUDA.md.bak").write_text("not the debt file", encoding="utf-8")
+            (root / "deuda.md").write_text("not the debt file", encoding="utf-8")
+            self.assertEqual(
+                self._names(root, tmp),
+                ["BeplyDemo/Assets/landing/hero.css", "BeplyDemo/Controller/Demo.php",
+                 "BeplyDemo/DEUDA.md.bak", "BeplyDemo/Init.php", "BeplyDemo/Landing/x.css",
+                 "BeplyDemo/deuda.md", "BeplyDemo/facturascripts.ini", "BeplyDemo/landing2/x.css"],
+            )
+
     def test_policy_keeps_only_the_declared_scripts_subdirectory(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = self._plugin(tmp)

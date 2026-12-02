@@ -14,7 +14,6 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
   TZ: Europe/Madrid
   FS_E2E_TIMEZONE: Europe/Madrid
-  FACTURASCRIPTS_REF: v2026.3
   PLUGIN_FOLDER: ${{ github.event.repository.name }}
 
 concurrency:
@@ -28,24 +27,60 @@ jobs:
   quality_contract:
     name: Quality Contract
     timeout-minutes: 10
+    permissions:
+      contents: read
     runs-on: ${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
+
+    outputs:
+      fs_refs: ${{ steps.fs-matrix.outputs.fs_refs }}
+      has_dependencies: ${{ steps.ci-deps.outputs.has_dependencies }}
+      plugin_folders: ${{ steps.ci-deps.outputs.plugin_folders }}
+      dependency_folders: ${{ steps.ci-deps.outputs.dependency_folders }}
+      dep1_repository: ${{ steps.ci-deps.outputs.dep1_repository }}
+      dep1_ref: ${{ steps.ci-deps.outputs.dep1_ref }}
+      dep1_folder: ${{ steps.ci-deps.outputs.dep1_folder }}
+      dep1_ssh_key_secret: ${{ steps.ci-deps.outputs.dep1_ssh_key_secret }}
+      dep2_repository: ${{ steps.ci-deps.outputs.dep2_repository }}
+      dep2_ref: ${{ steps.ci-deps.outputs.dep2_ref }}
+      dep2_folder: ${{ steps.ci-deps.outputs.dep2_folder }}
+      dep2_ssh_key_secret: ${{ steps.ci-deps.outputs.dep2_ssh_key_secret }}
+      dep3_repository: ${{ steps.ci-deps.outputs.dep3_repository }}
+      dep3_ref: ${{ steps.ci-deps.outputs.dep3_ref }}
+      dep3_folder: ${{ steps.ci-deps.outputs.dep3_folder }}
+      dep3_ssh_key_secret: ${{ steps.ci-deps.outputs.dep3_ssh_key_secret }}
+      dep4_repository: ${{ steps.ci-deps.outputs.dep4_repository }}
+      dep4_ref: ${{ steps.ci-deps.outputs.dep4_ref }}
+      dep4_folder: ${{ steps.ci-deps.outputs.dep4_folder }}
+      dep4_ssh_key_secret: ${{ steps.ci-deps.outputs.dep4_ssh_key_secret }}
 
     steps:
       - name: Checkout Plugin
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
         with:
           node-version: '24'
+          package-manager-cache: false
 
       - name: Validate template contract
         run: node scripts/ci/validate-template-contract.mjs
 
       - name: Validate release workflow model
         run: node scripts/ci/validate-release-model.mjs
+
+      - name: Read FacturaScripts matrix
+        id: fs-matrix
+        run: node scripts/ci/read-facturascripts-matrix.mjs >> "$GITHUB_OUTPUT"
+
+      # Otros plugins de beply-es que Unit, Runtime y E2E necesitan: repositorio, commit y NOMBRE
+      # de la clave de lectura. Sin .beply/ci-dependencies.json, solo el propio plugin.
+      - name: Read CI dependencies
+        id: ci-deps
+        run: node scripts/ci/read-ci-dependencies.mjs >> "$GITHUB_OUTPUT"
 
       # ARC's system Python has no PyYAML (GitHub-hosted images did); pinned, in a venv.
       - name: Unit test immutable plugin artifact contract
@@ -54,12 +89,22 @@ jobs:
           "${RUNNER_TEMP}/contract-venv/bin/pip" install --quiet --disable-pip-version-check 'PyYAML==6.0.2'
           "${RUNNER_TEMP}/contract-venv/bin/python" -m unittest scripts/ci/test_immutable_plugin_contract.py
           "${RUNNER_TEMP}/contract-venv/bin/python" -m unittest scripts.ci.test_package_policy scripts.ci.test_template_sync_sha
+          "${RUNNER_TEMP}/contract-venv/bin/python" -m unittest scripts.ci.test_template_pin_contract
+          "${RUNNER_TEMP}/contract-venv/bin/python" -m unittest scripts.ci.test_ci_dependencies_workflow
+          "${RUNNER_TEMP}/contract-venv/bin/python" -m unittest scripts.ci.test_tests_secrets_isolation
+          "${RUNNER_TEMP}/contract-venv/bin/python" -m unittest scripts.ci.test_reusable_release_tag_gate
+          "${RUNNER_TEMP}/contract-venv/bin/python" -m unittest scripts.ci.test_workflow_checkout_credentials
+          "${RUNNER_TEMP}/contract-venv/bin/python" -m unittest scripts/template/test_fix_workflow_steps_outputs_in_run.py
 
       - name: Unit test one Tests run per SHA and draft PR gating
         run: python3 .github/ci/test_tests_workflow_triggers.py
 
       - name: Unit test source provenance manifest contract
-        run: node --test scripts/ci/test_source_provenance_manifest.mjs
+        run: |
+          node --test scripts/ci/test_source_provenance_manifest.mjs
+          node --test scripts/ci/test_facturascripts_matrix.mjs
+          node --test scripts/ci/test_ci_dependencies.mjs
+          node --test scripts/ci/test_tools_contract.mjs
 
       - name: Validate documentation impact
         run: node scripts/ci/validate-docs-impact.mjs
@@ -72,11 +117,15 @@ jobs:
     timeout-minutes: 10
     continue-on-error: true
     if: github.event.pull_request.draft != true
+    permissions:
+      contents: read
     runs-on: ${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
 
     steps:
       - name: Checkout Plugin
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
 
       - name: Setup PHP
         uses: shivammathur/setup-php@accd6127cb78bee3e8082180cb391013d204ef9f # 2.37.0
@@ -92,11 +141,13 @@ jobs:
     needs: quality_contract
     timeout-minutes: 10
     if: github.event.pull_request.draft != true
+    permissions:
+      contents: read
     runs-on: ${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
     strategy:
       fail-fast: false
       matrix:
-        facturascripts-ref: ['v2026.3', 'v2026.2']
+        facturascripts-ref: ${{ fromJSON(needs.quality_contract.outputs.fs_refs) }}
 
     steps:
       - name: Checkout FacturaScripts
@@ -105,12 +156,14 @@ jobs:
           repository: NeoRazorX/facturascripts
           ref: ${{ matrix.facturascripts-ref }}
           path: facturascripts
+          persist-credentials: false
 
       - name: Checkout Plugin
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
           path: facturascripts/Plugins/${{ env.PLUGIN_FOLDER }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup PHP
         uses: shivammathur/setup-php@accd6127cb78bee3e8082180cb391013d204ef9f # 2.37.0
@@ -138,14 +191,17 @@ jobs:
 
   unit:
     name: Unit FS ${{ matrix.facturascripts-ref }} PHP ${{ matrix.php-version }}
-    needs: lint
+    needs: [quality_contract, lint]
+    if: github.event.pull_request.draft != true
     timeout-minutes: 20
+    permissions:
+      contents: read
     runs-on: ${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
     strategy:
       fail-fast: false
       matrix:
         php-version: ['8.2']
-        facturascripts-ref: ['v2026.3', 'v2026.2']
+        facturascripts-ref: ${{ fromJSON(needs.quality_contract.outputs.fs_refs) }}
 
     steps:
       - name: Checkout FacturaScripts
@@ -154,12 +210,83 @@ jobs:
           repository: NeoRazorX/facturascripts
           ref: ${{ matrix.facturascripts-ref }}
           path: facturascripts
+          persist-credentials: false
 
       - name: Checkout Plugin
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
           path: facturascripts/Plugins/${{ env.PLUGIN_FOLDER }}
           fetch-depth: 0
+          persist-credentials: false
+
+      # Solo el NOMBRE y si existe (true/false): el valor no llega a este paso. Un secreto que
+      # falta es rojo con su nombre, nunca un checkout anónimo.
+      - name: Check CI dependency keys
+        if: needs.quality_contract.outputs.has_dependencies == 'true'
+        env:
+          DEP1_SECRET: ${{ needs.quality_contract.outputs.dep1_ssh_key_secret }}
+          DEP1_KEY_SET: ${{ secrets[needs.quality_contract.outputs.dep1_ssh_key_secret] != '' }}
+          DEP2_SECRET: ${{ needs.quality_contract.outputs.dep2_ssh_key_secret }}
+          DEP2_KEY_SET: ${{ secrets[needs.quality_contract.outputs.dep2_ssh_key_secret] != '' }}
+          DEP3_SECRET: ${{ needs.quality_contract.outputs.dep3_ssh_key_secret }}
+          DEP3_KEY_SET: ${{ secrets[needs.quality_contract.outputs.dep3_ssh_key_secret] != '' }}
+          DEP4_SECRET: ${{ needs.quality_contract.outputs.dep4_ssh_key_secret }}
+          DEP4_KEY_SET: ${{ secrets[needs.quality_contract.outputs.dep4_ssh_key_secret] != '' }}
+        run: |
+          missing=0
+          for n in 1 2 3 4; do
+            name_var="DEP${n}_SECRET"
+            set_var="DEP${n}_KEY_SET"
+            if [ -n "${!name_var}" ] && [ "${!set_var}" != "true" ]; then
+              echo "::error::Falta el secreto ${!name_var} (deploy key de solo lectura declarada en .beply/ci-dependencies.json)."
+              missing=1
+            fi
+          done
+          exit "${missing}"
+
+      # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
+      - name: Checkout CI dependency 1
+        if: needs.quality_contract.outputs.dep1_repository != ''
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: ${{ needs.quality_contract.outputs.dep1_repository }}
+          ref: ${{ needs.quality_contract.outputs.dep1_ref }}
+          ssh-key: ${{ secrets[needs.quality_contract.outputs.dep1_ssh_key_secret] }}
+          path: facturascripts/Plugins/${{ needs.quality_contract.outputs.dep1_folder }}
+          persist-credentials: false
+
+      # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
+      - name: Checkout CI dependency 2
+        if: needs.quality_contract.outputs.dep2_repository != ''
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: ${{ needs.quality_contract.outputs.dep2_repository }}
+          ref: ${{ needs.quality_contract.outputs.dep2_ref }}
+          ssh-key: ${{ secrets[needs.quality_contract.outputs.dep2_ssh_key_secret] }}
+          path: facturascripts/Plugins/${{ needs.quality_contract.outputs.dep2_folder }}
+          persist-credentials: false
+
+      # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
+      - name: Checkout CI dependency 3
+        if: needs.quality_contract.outputs.dep3_repository != ''
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: ${{ needs.quality_contract.outputs.dep3_repository }}
+          ref: ${{ needs.quality_contract.outputs.dep3_ref }}
+          ssh-key: ${{ secrets[needs.quality_contract.outputs.dep3_ssh_key_secret] }}
+          path: facturascripts/Plugins/${{ needs.quality_contract.outputs.dep3_folder }}
+          persist-credentials: false
+
+      # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
+      - name: Checkout CI dependency 4
+        if: needs.quality_contract.outputs.dep4_repository != ''
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: ${{ needs.quality_contract.outputs.dep4_repository }}
+          ref: ${{ needs.quality_contract.outputs.dep4_ref }}
+          ssh-key: ${{ secrets[needs.quality_contract.outputs.dep4_ssh_key_secret] }}
+          path: facturascripts/Plugins/${{ needs.quality_contract.outputs.dep4_folder }}
+          persist-credentials: false
 
       - name: Setup PHP with PCOV
         uses: shivammathur/setup-php@accd6127cb78bee3e8082180cb391013d204ef9f # 2.37.0
@@ -224,19 +351,47 @@ jobs:
       - name: Run PHPUnit unit suite
         if: steps.unit-targets.outputs.has_tests == 'true' && matrix.php-version == '8.2'
         working-directory: facturascripts
+        env:
+          PHPUNIT_CONFIG: ${{ steps.unit-targets.outputs.config }}
         run: |
           php -d memory_limit=512M vendor/bin/phpunit \
-            -c ${{ steps.unit-targets.outputs.config }} \
+            -c "${PHPUNIT_CONFIG}" \
             --testdox \
             --log-junit=unit-junit.xml \
             --coverage-clover=coverage.xml \
             --coverage-text
 
+      - name: Upload coverage artifact
+        if: steps.unit-targets.outputs.has_tests == 'true' && matrix.php-version == '8.2' && matrix.facturascripts-ref == fromJSON(needs.quality_contract.outputs.fs_refs)[0]
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.PLUGIN_FOLDER }}-coverage
+          path: facturascripts/coverage.xml
+          if-no-files-found: warn
+          retention-days: 1
+
+  coverage-upload:
+    name: Upload Coverage
+    needs: [quality_contract, unit]
+    if: github.event.pull_request.draft != true
+    timeout-minutes: 10
+    runs-on: ${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
+    permissions:
+      contents: read
+    steps:
+      - name: Download coverage artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: ${{ env.PLUGIN_FOLDER }}-coverage
+          path: coverage-artifacts
+          merge-multiple: true
+
       - name: Upload coverage to Codecov
-        if: steps.unit-targets.outputs.has_tests == 'true'
         uses: codecov/codecov-action@57e3a136b779b570ffcdbf80b3bdc90e7fab3de2 # v6.0.0
         with:
-          files: facturascripts/coverage.xml
+          files: coverage-artifacts/coverage.xml
+          disable_search: true
+          plugins: noop
           flags: unittests
           name: ${{ env.PLUGIN_FOLDER }}-coverage
           fail_ci_if_error: false
@@ -246,14 +401,17 @@ jobs:
 
   runtime:
     name: Runtime FS ${{ matrix.facturascripts-ref }} PHP ${{ matrix.php-version }}
-    needs: lint
+    needs: [quality_contract, lint]
+    if: github.event.pull_request.draft != true
     timeout-minutes: 20
+    permissions:
+      contents: read
     runs-on: ${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
     strategy:
       fail-fast: false
       matrix:
         php-version: ['8.2']
-        facturascripts-ref: ['v2026.3', 'v2026.2']
+        facturascripts-ref: ${{ fromJSON(needs.quality_contract.outputs.fs_refs) }}
 
     steps:
       - name: Checkout FacturaScripts
@@ -262,12 +420,83 @@ jobs:
           repository: NeoRazorX/facturascripts
           ref: ${{ matrix.facturascripts-ref }}
           path: facturascripts
+          persist-credentials: false
 
       - name: Checkout Plugin
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
           path: facturascripts/Plugins/${{ env.PLUGIN_FOLDER }}
           fetch-depth: 0
+          persist-credentials: false
+
+      # Solo el NOMBRE y si existe (true/false): el valor no llega a este paso. Un secreto que
+      # falta es rojo con su nombre, nunca un checkout anónimo.
+      - name: Check CI dependency keys
+        if: needs.quality_contract.outputs.has_dependencies == 'true'
+        env:
+          DEP1_SECRET: ${{ needs.quality_contract.outputs.dep1_ssh_key_secret }}
+          DEP1_KEY_SET: ${{ secrets[needs.quality_contract.outputs.dep1_ssh_key_secret] != '' }}
+          DEP2_SECRET: ${{ needs.quality_contract.outputs.dep2_ssh_key_secret }}
+          DEP2_KEY_SET: ${{ secrets[needs.quality_contract.outputs.dep2_ssh_key_secret] != '' }}
+          DEP3_SECRET: ${{ needs.quality_contract.outputs.dep3_ssh_key_secret }}
+          DEP3_KEY_SET: ${{ secrets[needs.quality_contract.outputs.dep3_ssh_key_secret] != '' }}
+          DEP4_SECRET: ${{ needs.quality_contract.outputs.dep4_ssh_key_secret }}
+          DEP4_KEY_SET: ${{ secrets[needs.quality_contract.outputs.dep4_ssh_key_secret] != '' }}
+        run: |
+          missing=0
+          for n in 1 2 3 4; do
+            name_var="DEP${n}_SECRET"
+            set_var="DEP${n}_KEY_SET"
+            if [ -n "${!name_var}" ] && [ "${!set_var}" != "true" ]; then
+              echo "::error::Falta el secreto ${!name_var} (deploy key de solo lectura declarada en .beply/ci-dependencies.json)."
+              missing=1
+            fi
+          done
+          exit "${missing}"
+
+      # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
+      - name: Checkout CI dependency 1
+        if: needs.quality_contract.outputs.dep1_repository != ''
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: ${{ needs.quality_contract.outputs.dep1_repository }}
+          ref: ${{ needs.quality_contract.outputs.dep1_ref }}
+          ssh-key: ${{ secrets[needs.quality_contract.outputs.dep1_ssh_key_secret] }}
+          path: facturascripts/Plugins/${{ needs.quality_contract.outputs.dep1_folder }}
+          persist-credentials: false
+
+      # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
+      - name: Checkout CI dependency 2
+        if: needs.quality_contract.outputs.dep2_repository != ''
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: ${{ needs.quality_contract.outputs.dep2_repository }}
+          ref: ${{ needs.quality_contract.outputs.dep2_ref }}
+          ssh-key: ${{ secrets[needs.quality_contract.outputs.dep2_ssh_key_secret] }}
+          path: facturascripts/Plugins/${{ needs.quality_contract.outputs.dep2_folder }}
+          persist-credentials: false
+
+      # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
+      - name: Checkout CI dependency 3
+        if: needs.quality_contract.outputs.dep3_repository != ''
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: ${{ needs.quality_contract.outputs.dep3_repository }}
+          ref: ${{ needs.quality_contract.outputs.dep3_ref }}
+          ssh-key: ${{ secrets[needs.quality_contract.outputs.dep3_ssh_key_secret] }}
+          path: facturascripts/Plugins/${{ needs.quality_contract.outputs.dep3_folder }}
+          persist-credentials: false
+
+      # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
+      - name: Checkout CI dependency 4
+        if: needs.quality_contract.outputs.dep4_repository != ''
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: ${{ needs.quality_contract.outputs.dep4_repository }}
+          ref: ${{ needs.quality_contract.outputs.dep4_ref }}
+          ssh-key: ${{ secrets[needs.quality_contract.outputs.dep4_ssh_key_secret] }}
+          path: facturascripts/Plugins/${{ needs.quality_contract.outputs.dep4_folder }}
+          persist-credentials: false
 
       - name: Setup PHP
         uses: shivammathur/setup-php@accd6127cb78bee3e8082180cb391013d204ef9f # 2.37.0
@@ -335,15 +564,18 @@ jobs:
         if: steps.runtime-targets.outputs.has_tests == 'true'
         working-directory: facturascripts
         env:
-          CI_PLUGIN_FOLDERS: ${{ env.PLUGIN_FOLDER }}
+          CI_PLUGIN_FOLDERS: ${{ needs.quality_contract.outputs.plugin_folders }}
+          CI_PLUGIN_DEPENDENCIES: ${{ needs.quality_contract.outputs.dependency_folders }}
         run: php Plugins/${PLUGIN_FOLDER}/.github/ci/setup-runtime.php
 
       - name: Run PHPUnit runtime suite
         if: steps.runtime-targets.outputs.has_tests == 'true'
         working-directory: facturascripts
+        env:
+          PHPUNIT_CONFIG: ${{ steps.runtime-targets.outputs.config }}
         run: |
           php -d memory_limit=768M vendor/bin/phpunit \
-            -c ${{ steps.runtime-targets.outputs.config }} \
+            -c "${PHPUNIT_CONFIG}" \
             --testdox \
             --log-junit=runtime-junit.xml
 
@@ -361,13 +593,16 @@ jobs:
 
   e2e:
     name: E2E FS ${{ matrix.facturascripts-ref }}
-    needs: lint
+    needs: [quality_contract, lint]
+    if: github.event.pull_request.draft != true
     timeout-minutes: 25
+    permissions:
+      contents: read
     runs-on: ${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
     strategy:
       fail-fast: false
       matrix:
-        facturascripts-ref: ['v2026.3', 'v2026.2']
+        facturascripts-ref: ${{ fromJSON(needs.quality_contract.outputs.fs_refs) }}
     env:
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
 
@@ -378,12 +613,83 @@ jobs:
           repository: NeoRazorX/facturascripts
           ref: ${{ matrix.facturascripts-ref }}
           path: facturascripts
+          persist-credentials: false
 
       - name: Checkout Plugin
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
           path: facturascripts/Plugins/${{ env.PLUGIN_FOLDER }}
           fetch-depth: 0
+          persist-credentials: false
+
+      # Solo el NOMBRE y si existe (true/false): el valor no llega a este paso. Un secreto que
+      # falta es rojo con su nombre, nunca un checkout anónimo.
+      - name: Check CI dependency keys
+        if: needs.quality_contract.outputs.has_dependencies == 'true'
+        env:
+          DEP1_SECRET: ${{ needs.quality_contract.outputs.dep1_ssh_key_secret }}
+          DEP1_KEY_SET: ${{ secrets[needs.quality_contract.outputs.dep1_ssh_key_secret] != '' }}
+          DEP2_SECRET: ${{ needs.quality_contract.outputs.dep2_ssh_key_secret }}
+          DEP2_KEY_SET: ${{ secrets[needs.quality_contract.outputs.dep2_ssh_key_secret] != '' }}
+          DEP3_SECRET: ${{ needs.quality_contract.outputs.dep3_ssh_key_secret }}
+          DEP3_KEY_SET: ${{ secrets[needs.quality_contract.outputs.dep3_ssh_key_secret] != '' }}
+          DEP4_SECRET: ${{ needs.quality_contract.outputs.dep4_ssh_key_secret }}
+          DEP4_KEY_SET: ${{ secrets[needs.quality_contract.outputs.dep4_ssh_key_secret] != '' }}
+        run: |
+          missing=0
+          for n in 1 2 3 4; do
+            name_var="DEP${n}_SECRET"
+            set_var="DEP${n}_KEY_SET"
+            if [ -n "${!name_var}" ] && [ "${!set_var}" != "true" ]; then
+              echo "::error::Falta el secreto ${!name_var} (deploy key de solo lectura declarada en .beply/ci-dependencies.json)."
+              missing=1
+            fi
+          done
+          exit "${missing}"
+
+      # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
+      - name: Checkout CI dependency 1
+        if: needs.quality_contract.outputs.dep1_repository != ''
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: ${{ needs.quality_contract.outputs.dep1_repository }}
+          ref: ${{ needs.quality_contract.outputs.dep1_ref }}
+          ssh-key: ${{ secrets[needs.quality_contract.outputs.dep1_ssh_key_secret] }}
+          path: facturascripts/Plugins/${{ needs.quality_contract.outputs.dep1_folder }}
+          persist-credentials: false
+
+      # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
+      - name: Checkout CI dependency 2
+        if: needs.quality_contract.outputs.dep2_repository != ''
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: ${{ needs.quality_contract.outputs.dep2_repository }}
+          ref: ${{ needs.quality_contract.outputs.dep2_ref }}
+          ssh-key: ${{ secrets[needs.quality_contract.outputs.dep2_ssh_key_secret] }}
+          path: facturascripts/Plugins/${{ needs.quality_contract.outputs.dep2_folder }}
+          persist-credentials: false
+
+      # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
+      - name: Checkout CI dependency 3
+        if: needs.quality_contract.outputs.dep3_repository != ''
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: ${{ needs.quality_contract.outputs.dep3_repository }}
+          ref: ${{ needs.quality_contract.outputs.dep3_ref }}
+          ssh-key: ${{ secrets[needs.quality_contract.outputs.dep3_ssh_key_secret] }}
+          path: facturascripts/Plugins/${{ needs.quality_contract.outputs.dep3_folder }}
+          persist-credentials: false
+
+      # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
+      - name: Checkout CI dependency 4
+        if: needs.quality_contract.outputs.dep4_repository != ''
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: ${{ needs.quality_contract.outputs.dep4_repository }}
+          ref: ${{ needs.quality_contract.outputs.dep4_ref }}
+          ssh-key: ${{ secrets[needs.quality_contract.outputs.dep4_ssh_key_secret] }}
+          path: facturascripts/Plugins/${{ needs.quality_contract.outputs.dep4_folder }}
+          persist-credentials: false
 
       - name: Setup PHP
         uses: shivammathur/setup-php@accd6127cb78bee3e8082180cb391013d204ef9f # 2.37.0
@@ -410,6 +716,7 @@ jobs:
         uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
         with:
           node-version: '24'
+          package-manager-cache: false
 
       - name: Install Composer dependencies
         if: steps.e2e-targets.outputs.has_tests == 'true'
@@ -458,7 +765,8 @@ jobs:
         if: steps.e2e-targets.outputs.has_tests == 'true'
         working-directory: facturascripts
         env:
-          CI_PLUGIN_FOLDERS: ${{ env.PLUGIN_FOLDER }}
+          CI_PLUGIN_FOLDERS: ${{ needs.quality_contract.outputs.plugin_folders }}
+          CI_PLUGIN_DEPENDENCIES: ${{ needs.quality_contract.outputs.dependency_folders }}
         run: php Plugins/${PLUGIN_FOLDER}/.github/ci/setup-runtime.php
 
       - name: Install Playwright dependencies
@@ -471,9 +779,17 @@ jobs:
       - name: Start PHP server
         if: steps.e2e-targets.outputs.has_tests == 'true'
         working-directory: facturascripts
+        # Mismo PHP que el runtime de tenant (zz-runtime-prod.ini): JIT apagado y 256M. setup-php
+        # enciende el JIT (1235, 128M) y PHP 8.2 en arm64 da segfault con él (TAREA-647.5). Si el
+        # servidor cae, su estado de salida queda al final del log.
         run: |
-          php -S 127.0.0.1:8765 index.php > "${RUNNER_TEMP}/${PLUGIN_FOLDER}-php-server.log" 2>&1 &
-          echo $! > "${RUNNER_TEMP}/${PLUGIN_FOLDER}-php-server.pid"
+          (
+            php -d memory_limit=256M -d opcache.jit_buffer_size=0 -S 127.0.0.1:8765 index.php &
+            echo $! > "${RUNNER_TEMP}/${PLUGIN_FOLDER}-php-server.pid"
+            status=0
+            wait $! || status=$?
+            echo "PHP server exited with status ${status}"
+          ) > "${RUNNER_TEMP}/${PLUGIN_FOLDER}-php-server.log" 2>&1 &
 
       - name: Wait for application
         if: steps.e2e-targets.outputs.has_tests == 'true'
@@ -494,11 +810,21 @@ jobs:
           BASE_URL: http://127.0.0.1:8765
         run: npx playwright test
 
+      - name: Print PHP server diagnostics
+        if: failure() && steps.e2e-targets.outputs.has_tests == 'true'
+        run: |
+          log_file="${RUNNER_TEMP}/${PLUGIN_FOLDER}-php-server.log"
+          if [ -f "${log_file}" ]; then
+            grep -v -E '\] [0-9.:]+ (Accepted|Closing)$' "${log_file}" | tail -n 100
+          else
+            echo "::warning::PHP server log is unavailable."
+          fi
+
       - name: Upload Playwright artifacts
         if: failure() && steps.e2e-targets.outputs.has_tests == 'true'
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7
         with:
-          name: ${{ env.PLUGIN_FOLDER }}-e2e-artifacts
+          name: ${{ env.PLUGIN_FOLDER }}-${{ matrix.facturascripts-ref }}-e2e-artifacts
           path: |
             facturascripts/${{ steps.e2e-targets.outputs.tests_dir }}/playwright-report
             facturascripts/${{ steps.e2e-targets.outputs.tests_dir }}/test-results
