@@ -444,6 +444,7 @@ jobs:
           BEPLY_API_URL: ${{ inputs.dev_api_url }}
           BEPLY_CI_TOKEN: ${{ secrets.BEPLY_DEV_CI_TOKEN }}
           PLUGIN_NAME: ${{ needs.source_provenance.outputs.plugin_name }}
+          RELEASE_TRACK: ${{ inputs.release_track }}
         run: |
           set -euo pipefail
           test -n "${BEPLY_CI_TOKEN}" || { echo "::error::BEPLY_DEV_CI_TOKEN is required"; exit 1; }
@@ -469,6 +470,7 @@ jobs:
             --data-urlencode "sourceRepoFullName=${GITHUB_REPOSITORY}" \
             --data-urlencode "pluginSlug=${PLUGIN_SLUG}" \
             --data-urlencode "version=${PREVIOUS_VERSION}" \
+            --data-urlencode "releaseTrack=${RELEASE_TRACK}" \
             "${BEPLY_API_URL}/api/v1/plugins/release-witness")"
           case "${HTTP_CODE}" in
             200)
