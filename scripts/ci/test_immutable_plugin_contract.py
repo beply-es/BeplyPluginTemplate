@@ -967,7 +967,7 @@ esac
         self.assertEqual(len(self.witness_calls), 1)
         query = self.witness_calls[0]
         for fragment in ("Authorization: Bearer fixture-token", f"sourceRepoFullName={self.REPOSITORY}",
-                         f"pluginSlug={exact['pluginSlug']}", "version=0.9",
+                         f"pluginSlug={exact['pluginSlug']}", "version=0.9", "releaseTrack=main",
                          "https://dev.fixture.invalid/api/v1/plugins/release-witness"):
             self.assertIn(fragment, query)
         self.assertNotIn("-X POST", query)
@@ -987,6 +987,7 @@ esac
         self.assertEqual(env["BEPLY_API_URL"], "${{ inputs.dev_api_url }}")
         self.assertEqual(env["BEPLY_CI_TOKEN"], "${{ secrets.BEPLY_DEV_CI_TOKEN }}")
         self.assertEqual(env["PLUGIN_NAME"], "${{ needs.source_provenance.outputs.plugin_name }}")
+        self.assertEqual(env["RELEASE_TRACK"], "${{ inputs.release_track }}")
         self.assertEqual(env["GH_TOKEN"], "${{ github.token }}")
         self.assertIn(self.NEW_PLUGIN, step["run"])
 
