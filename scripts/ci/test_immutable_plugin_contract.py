@@ -1184,6 +1184,8 @@ class WorkflowShellInjectionContractTests(unittest.TestCase):
             ("embedded_quote_version", "name = BeplyTest\nversion = \"1'0\"\n", "v1.0"),
             ("duplicate_name_smuggling", "name = BeplyGood\nname = BeplyEvil\nversion = 1.0\n", "v1.0"),
             ("duplicate_version_smuggling", "name = BeplyGood\nversion = 1.0\nversion = 2.0\n", "v1.0"),
+            ("indented_duplicate_name_smuggling", "name = BeplyGood\n  name = BeplyEvil\nversion = 1.0\n", "v1.0"),
+            ("indented_duplicate_version_smuggling", "name = BeplyGood\nversion = 1.0\n\tversion = 2.0\n", "v1.0"),
             ("missing_name", "version = 1.0\n", "v1.0"),
             ("missing_version", "name = BeplyGood\n", "v1.0"),
         )
@@ -1203,6 +1205,12 @@ class WorkflowShellInjectionContractTests(unittest.TestCase):
                         "",
                         f"{wf_name}:{case_name} must not write anything to GITHUB_OUTPUT before validation",
                     )
+                    if "duplicate_" in case_name or "missing_" in case_name:
+                        self.assertIn(
+                            "::error::",
+                            proc.stderr,
+                            f"{wf_name}:{case_name} must emit ::error:: on stderr, got stderr={proc.stderr!r}",
+                        )
 
             for case_name, ini_text, ref_name, exp_name, exp_ver in (
                 ("valid_single_quoted", "name = 'BeplyPlugin_1'\nversion = 2.3\n", "v2.3", "BeplyPlugin_1", "2.3"),

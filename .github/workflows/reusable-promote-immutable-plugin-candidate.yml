@@ -155,9 +155,9 @@ jobs:
           parse_field() {
             local key="$1"
             local matches count raw
-            matches="$(grep -E "^${key}[[:space:]]*=" facturascripts.ini || true)"
+            matches="$(grep -E "^[[:space:]]*${key}[[:space:]]*=" facturascripts.ini || true)"
             count="$(printf '%s\n' "${matches}" | sed '/^$/d' | wc -l | tr -d '[:space:]')"
-            test "${count}" = "1" || { echo "::error::facturascripts.ini must define ${key} exactly once"; exit 1; }
+            test "${count}" = "1" || { echo "::error::facturascripts.ini must define ${key} exactly once" >&2; exit 1; }
             raw="$(printf '%s' "${matches}" | sed -e 's/\r$//' -e 's/^[^=]*=[[:space:]]*//' -e 's/[[:space:]]*$//')"
             case "${raw}" in
               \"*\")
