@@ -1774,6 +1774,83 @@ jobs:
         # Idempotency check
         self.assertEqual(wired, gen.wire_contract_test_in_tests_yml(wired))
 
+    def test_wire_contract_test_sets_working_directory_for_nested_plugin_checkout(self) -> None:
+        tests_yml = """name: Tests
+on: push
+env:
+  PLUGIN_FOLDER: BeplyTicketBAI
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout FacturaScripts
+        uses: actions/checkout@v4
+        with:
+          repository: NeoRazorX/facturascripts
+          path: facturascripts
+      - name: Checkout plugin
+        uses: actions/checkout@v4
+        with:
+          path: facturascripts/Plugins/${{ env.PLUGIN_FOLDER }}
+      - name: Run phpunit
+        working-directory: facturascripts
+        run: vendor/bin/phpunit
+"""
+        wired = gen.wire_contract_test_in_tests_yml(tests_yml)
+        parsed = yaml.safe_load(wired)
+        step = parsed['jobs']['unit']['steps'][-1]
+        self.assertEqual(step['name'], 'Test workflow steps.outputs env contract')
+        self.assertEqual(step.get('working-directory'), 'facturascripts/Plugins/${{ env.PLUGIN_FOLDER }}')
+        self.assertEqual(step['run'], 'python3 -B -m unittest scripts/ci/test_workflow_no_steps_outputs_in_run.py')
+        self.assertNotIn('\n\n\n', wired)
+        self.assertEqual(wired, gen.wire_contract_test_in_tests_yml(wired))
+
+    def test_wire_contract_test_ignores_external_checkout_path_when_self_is_root(self) -> None:
+        tests_yml = """name: Tests
+on: push
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout external
+        uses: actions/checkout@v4
+        with:
+          repository: NeoRazorX/facturascripts
+          path: vendor-fs
+      - name: Checkout plugin
+        uses: actions/checkout@v4
+      - name: Lint
+        run: php -l Init.php
+"""
+        wired = gen.wire_contract_test_in_tests_yml(tests_yml)
+        parsed = yaml.safe_load(wired)
+        step = parsed['jobs']['lint']['steps'][-1]
+        self.assertEqual(step['name'], 'Test workflow steps.outputs env contract')
+        self.assertNotIn('working-directory', step)
+        self.assertEqual(wired, gen.wire_contract_test_in_tests_yml(wired))
+
+    def test_wire_contract_test_handles_defaults_working_directory_override(self) -> None:
+        tests_yml = """name: Tests
+on: push
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: facturascripts
+    steps:
+      - name: Checkout plugin
+        uses: actions/checkout@v4
+      - name: Lint
+        run: php -l ../Init.php
+"""
+        wired = gen.wire_contract_test_in_tests_yml(tests_yml)
+        parsed = yaml.safe_load(wired)
+        step = parsed['jobs']['lint']['steps'][-1]
+        self.assertEqual(step['name'], 'Test workflow steps.outputs env contract')
+        self.assertEqual(step.get('working-directory'), '.')
+        self.assertEqual(wired, gen.wire_contract_test_in_tests_yml(wired))
+
 
 if __name__ == '__main__':
     unittest.main()

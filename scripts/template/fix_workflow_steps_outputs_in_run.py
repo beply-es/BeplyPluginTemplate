@@ -1471,6 +1471,69 @@ def transform_workflow_text(text: str) -> str:
     return transformed
 
 
+def _get_defaults_run_working_directory(mapping_node: yaml.MappingNode) -> str | None:
+    defaults_pair = _get_mapping_pair(mapping_node, 'defaults')
+    if not defaults_pair or not isinstance(defaults_pair[1], yaml.MappingNode):
+        return None
+    run_pair = _get_mapping_pair(defaults_pair[1], 'run')
+    if not run_pair or not isinstance(run_pair[1], yaml.MappingNode):
+        return None
+    wd_pair = _get_mapping_pair(run_pair[1], 'working-directory')
+    if not wd_pair or not isinstance(wd_pair[1], yaml.ScalarNode):
+        return None
+    value = wd_pair[1].value.strip()
+    return value or None
+
+
+def _detect_self_checkout_working_directory(
+    root: yaml.MappingNode,
+    target_job: yaml.MappingNode,
+    steps_node: yaml.SequenceNode,
+) -> str | None:
+    """Return working-directory needed for the contract test step in target_job, or None."""
+    self_checkout_path: str | None = None
+    for step_node in steps_node.value:
+        if not isinstance(step_node, yaml.MappingNode):
+            continue
+        uses_pair = _get_mapping_pair(step_node, 'uses')
+        if not uses_pair or not isinstance(uses_pair[1], yaml.ScalarNode):
+            continue
+        uses_val = uses_pair[1].value.strip()
+        if not uses_val.startswith('actions/checkout@'):
+            continue
+        with_pair = _get_mapping_pair(step_node, 'with')
+        repo_val = ''
+        path_val = ''
+        if with_pair and isinstance(with_pair[1], yaml.MappingNode):
+            repo_pair = _get_mapping_pair(with_pair[1], 'repository')
+            if repo_pair and isinstance(repo_pair[1], yaml.ScalarNode):
+                repo_val = repo_pair[1].value.strip()
+            path_pair = _get_mapping_pair(with_pair[1], 'path')
+            if path_pair and isinstance(path_pair[1], yaml.ScalarNode):
+                path_val = path_pair[1].value.strip()
+        is_self_repo = (not repo_val) or bool(
+            re.fullmatch(r'\$\{\{\s*github\.repository\s*\}\}', repo_val)
+        )
+        if not is_self_repo:
+            continue
+        self_checkout_path = path_val or '.'
+
+    default_wd = _get_defaults_run_working_directory(target_job) or _get_defaults_run_working_directory(root)
+    if self_checkout_path and self_checkout_path not in ('.', './'):
+        if default_wd == self_checkout_path:
+            return None
+        return self_checkout_path
+    if default_wd and default_wd not in ('.', './'):
+        return '.'
+    return None
+
+
+def _format_yaml_scalar(value: str) -> str:
+    if value in ('.', './') or re.fullmatch(r'[A-Za-z0-9_./${} -]+', value) and not value.startswith(('{', '[', '*', '&', '!', '?', '-', ':')):
+        return value
+    return "'" + value.replace("'", "''") + "'"
+
+
 def wire_contract_test_in_tests_yml(text: str) -> str:
     """Ensure tests.yml runs scripts/ci/test_workflow_no_steps_outputs_in_run.py (idempotent)."""
     if 'test_workflow_no_steps_outputs_in_run.py' in text:
@@ -1523,6 +1586,8 @@ def wire_contract_test_in_tests_yml(text: str) -> str:
         step_indent = m_dash.group(1)
     prop_indent = step_indent + '  '
 
+    working_directory = _detect_self_checkout_working_directory(root, target_job, steps_pair[1])
+
     _, insert_line = _node_line_span(last_step)
     while insert_line > 0 and lines[insert_line - 1].strip() == '':
         insert_line -= 1
@@ -1531,8 +1596,12 @@ def wire_contract_test_in_tests_yml(text: str) -> str:
     new_step = [
         '\n',
         f'{step_indent}- name: Test workflow steps.outputs env contract\n',
-        f'{prop_indent}run: python3 -B -m unittest scripts/ci/test_workflow_no_steps_outputs_in_run.py\n',
     ]
+    if working_directory is not None:
+        new_step.append(f'{prop_indent}working-directory: {_format_yaml_scalar(working_directory)}\n')
+    new_step.append(
+        f'{prop_indent}run: python3 -B -m unittest scripts/ci/test_workflow_no_steps_outputs_in_run.py\n',
+    )
     lines[insert_line:insert_line] = new_step
     result = ''.join(lines)
     yaml.safe_load(result)

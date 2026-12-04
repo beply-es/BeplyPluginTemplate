@@ -191,7 +191,23 @@ jobs:
           set -euo pipefail
           export LC_ALL=C
           parse_field() {
-            grep -E "^$1\\s*=" facturascripts.ini | head -1 | sed -e 's/^[^=]*=[[:space:]]*//' -e 's/[[:space:]]*$//' | tr -d "\"'\r"
+            local key="$1"
+            local matches count raw
+            matches="$(grep -E "^${key}[[:space:]]*=" facturascripts.ini || true)"
+            count="$(printf '%s\n' "${matches}" | sed '/^$/d' | wc -l | tr -d '[:space:]')"
+            test "${count}" = "1" || { echo "::error::facturascripts.ini must define ${key} exactly once"; exit 1; }
+            raw="$(printf '%s' "${matches}" | sed -e 's/\r$//' -e 's/^[^=]*=[[:space:]]*//' -e 's/[[:space:]]*$//')"
+            case "${raw}" in
+              \"*\")
+                raw="${raw#\"}"
+                raw="${raw%\"}"
+                ;;
+              \'*\')
+                raw="${raw#\'}"
+                raw="${raw%\'}"
+                ;;
+            esac
+            printf '%s' "${raw}"
           }
           NAME="$(parse_field name)"
           VERSION="$(parse_field version)"

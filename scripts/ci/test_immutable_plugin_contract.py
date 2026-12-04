@@ -1178,6 +1178,14 @@ class WorkflowShellInjectionContractTests(unittest.TestCase):
             ("overlong_name", f"name = {'A' * 65}\nversion = 1.0\n", "v1.0"),
             ("non_numeric_version", "name = BeplyTest\nversion = 1.0-rc1\n", "v1.0-rc1"),
             ("tag_mismatch", "name = BeplyPlugin_1\nversion = 2.3\n", "v2.4"),
+            ("embedded_double_quote_name", "name = 'Beply\"Test'\nversion = 1.0\n", "v1.0"),
+            ("embedded_single_quote_name", "name = \"Beply'Test\"\nversion = 1.0\n", "v1.0"),
+            ("unmatched_quote_name", "name = \"BeplyTest\nversion = 1.0\n", "v1.0"),
+            ("embedded_quote_version", "name = BeplyTest\nversion = \"1'0\"\n", "v1.0"),
+            ("duplicate_name_smuggling", "name = BeplyGood\nname = BeplyEvil\nversion = 1.0\n", "v1.0"),
+            ("duplicate_version_smuggling", "name = BeplyGood\nversion = 1.0\nversion = 2.0\n", "v1.0"),
+            ("missing_name", "version = 1.0\n", "v1.0"),
+            ("missing_version", "name = BeplyGood\n", "v1.0"),
         )
         for wf_name, job_name in targets:
             step = self._get_step(wf_name, job_name, "Parse and validate plugin identity")
@@ -1196,16 +1204,20 @@ class WorkflowShellInjectionContractTests(unittest.TestCase):
                         f"{wf_name}:{case_name} must not write anything to GITHUB_OUTPUT before validation",
                     )
 
-            with self.subTest(workflow=wf_name, case="valid_identity"):
-                proc, output = self._run_parse_identity_step(
-                    wf_name,
-                    job_name,
-                    "name = 'BeplyPlugin_1'\nversion = 2.3\n",
-                    "v2.3",
-                )
-                self.assertEqual(proc.returncode, 0, f"{wf_name} valid case failed: {proc.stderr!r}")
-                self.assertIn("name=BeplyPlugin_1\n", output)
-                self.assertIn("version=2.3\n", output)
+            for case_name, ini_text, ref_name, exp_name, exp_ver in (
+                ("valid_single_quoted", "name = 'BeplyPlugin_1'\nversion = 2.3\n", "v2.3", "BeplyPlugin_1", "2.3"),
+                ("valid_double_quoted_crlf", "name = \"BeplyPlugin_2\"\r\nversion = \"2.4\"\r\n", "v2.4", "BeplyPlugin_2", "2.4"),
+            ):
+                with self.subTest(workflow=wf_name, case=case_name):
+                    proc, output = self._run_parse_identity_step(
+                        wf_name,
+                        job_name,
+                        ini_text,
+                        ref_name,
+                    )
+                    self.assertEqual(proc.returncode, 0, f"{wf_name}:{case_name} failed: {proc.stderr!r}")
+                    self.assertIn(f"name={exp_name}\n", output)
+                    self.assertIn(f"version={exp_ver}\n", output)
 
     def test_no_workflow_interpolates_step_outputs_or_expressions_in_run(self) -> None:
         violations: list[str] = []
