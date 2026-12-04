@@ -1097,6 +1097,31 @@ class RuntimePhpContractTests(unittest.TestCase):
         self.assertEqual(str(setup["with"]["php-version"]), "8.4")
 
 
+class ComposerCoreAdvisoriesContractTests(unittest.TestCase):
+    """Verify CI narrowly ignores upstream FS core phpmailer/phpmailer advisories without disabling global advisory blocking."""
+
+    ROOT = Path(__file__).resolve().parents[2]
+
+    def _jobs(self):
+        return yaml.safe_load((self.ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8"))["jobs"]
+
+    def test_install_composer_steps_narrowly_ignore_core_phpmailer_only(self) -> None:
+        jobs = self._jobs()
+        for job_name in ("unit", "runtime", "e2e"):
+            with self.subTest(job=job_name):
+                step = next(
+                    (s for s in jobs[job_name]["steps"] if s.get("name") == "Install Composer dependencies"),
+                    None,
+                )
+                self.assertIsNotNone(step, f"Missing Install Composer dependencies step in {job_name}")
+                self.assertEqual(step.get("working-directory"), "facturascripts")
+                run_script = step.get("run", "")
+                self.assertIn("composer config --json --merge policy.advisories.ignore", run_script)
+                self.assertIn("phpmailer/phpmailer", run_script)
+                self.assertNotIn("policy.advisories.block", run_script)
+                self.assertNotIn("audit.block-insecure", run_script)
+
+
 class WorkflowShellInjectionContractTests(unittest.TestCase):
     """Verify plugin identity validation before GITHUB_OUTPUT and zero ${{ }} interpolation in run:."""
 
