@@ -299,6 +299,7 @@ jobs:
         working-directory: facturascripts
         run: |
           composer config platform.php 8.2.0
+          composer config --json --merge policy.advisories.ignore '{"phpmailer/phpmailer":"Upstream FacturaScripts core tags (v2026.2/v2026.3) pin phpmailer/phpmailer 6.*; scoped to CI core test harness"}'
           composer install --no-interaction --prefer-dist
 
       - name: Prepare config.php
@@ -527,6 +528,7 @@ jobs:
         working-directory: facturascripts
         run: |
           composer config platform.php 8.2.0
+          composer config --json --merge policy.advisories.ignore '{"phpmailer/phpmailer":"Upstream FacturaScripts core tags (v2026.2/v2026.3) pin phpmailer/phpmailer 6.*; scoped to CI core test harness"}'
           composer install --no-interaction --prefer-dist
 
       - name: Start local PostgreSQL
@@ -723,6 +725,7 @@ jobs:
         working-directory: facturascripts
         run: |
           composer config platform.php 8.2.0
+          composer config --json --merge policy.advisories.ignore '{"phpmailer/phpmailer":"Upstream FacturaScripts core tags (v2026.2/v2026.3) pin phpmailer/phpmailer 6.*; scoped to CI core test harness"}'
           composer install --no-interaction --prefer-dist
 
       - name: Install core frontend dependencies
