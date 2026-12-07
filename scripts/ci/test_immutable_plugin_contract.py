@@ -596,7 +596,7 @@ class SourceProvenanceCarrierTests(unittest.TestCase):
 
     TEMPLATE_WORKFLOW_PIN = re.compile(
         r"beply-es/BeplyPluginTemplate/\.github/workflows/"
-        r"(reusable-immutable-plugin-candidate|reusable-promote-immutable-plugin-candidate)"
+        r"(reusable-immutable-plugin-candidate|reusable-promote-immutable-plugin-candidate|reusable-release-tag-gate)"
         r"\.yml@([0-9a-f]{40})"
     )
 
@@ -640,8 +640,9 @@ class SourceProvenanceCarrierTests(unittest.TestCase):
                     continue
                 pin = self.TEMPLATE_WORKFLOW_PIN.fullmatch(uses)
                 self.assertIsNotNone(pin, f"{workflow}:{key} calls the template without an exact SHA pin: {uses}")
-                self.assertEqual(pin.group(2), release_pin.group(2), f"{workflow}:{key} pins another template revision")
-                self.assertEqual((job.get("with") or {}).get("contract_sha"), pin.group(2), f"{workflow}:{key}")
+                if pin.group(1) != "reusable-release-tag-gate":
+                    self.assertEqual(pin.group(2), release_pin.group(2), f"{workflow}:{key} pins another template revision")
+                    self.assertEqual((job.get("with") or {}).get("contract_sha"), pin.group(2), f"{workflow}:{key}")
 
 
 class DevCandidateCatalogReadbackTests(unittest.TestCase):

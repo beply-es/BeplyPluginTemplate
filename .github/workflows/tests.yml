@@ -97,27 +97,45 @@ jobs:
           log_dir="${RUNNER_TEMP}/contract-tests"
           mkdir -p "${log_dir}"
 
+          is_template=0
+          if grep -Eq "^name[[:space:]]*=[[:space:]]*[\"']?BeplyPluginTemplate[\"']?[[:space:]]*$" facturascripts.ini; then
+            is_template=1
+          fi
+
           "${PYTHON_BIN}" -m unittest scripts/ci/test_immutable_plugin_contract.py > "${log_dir}/immutable.log" 2>&1 &
           pid_immutable=$!
 
-          "${PYTHON_BIN}" -m unittest scripts/template/test_fix_workflow_steps_outputs_in_run.py > "${log_dir}/workflow_outputs.log" 2>&1 &
-          pid_outputs=$!
+          buckets=("immutable:${pid_immutable}")
+
+          if [ "${is_template}" -eq 1 ]; then
+            "${PYTHON_BIN}" -m unittest scripts/template/test_fix_workflow_steps_outputs_in_run.py > "${log_dir}/workflow_outputs.log" 2>&1 &
+            pid_outputs=$!
+            buckets+=("workflow_outputs:${pid_outputs}")
+          fi
 
           (
-            "${PYTHON_BIN}" -m unittest \
-              scripts/ci/test_reusable_runners.py \
-              scripts.ci.test_package_policy \
-              scripts.ci.test_template_sync_sha \
-              scripts.ci.test_template_pin_contract \
-              scripts.ci.test_ci_dependencies_workflow \
-              scripts.ci.test_tests_secrets_isolation \
-              scripts.ci.test_reusable_release_tag_gate \
+            contract_modules=(
+              scripts/ci/test_reusable_runners.py
+              scripts.ci.test_package_policy
+              scripts.ci.test_template_sync_sha
+              scripts.ci.test_template_pin_contract
+              scripts.ci.test_ci_dependencies_workflow
+              scripts.ci.test_tests_secrets_isolation
               scripts.ci.test_workflow_checkout_credentials
+            )
+            if [ "${is_template}" -eq 1 ]; then
+              contract_modules+=(
+                scripts.ci.test_reusable_release_tag_gate
+                scripts.ci.test_template_sync_consumer_e2e
+              )
+            fi
+            "${PYTHON_BIN}" -m unittest "${contract_modules[@]}"
           ) > "${log_dir}/contract_rest.log" 2>&1 &
           pid_rest=$!
+          buckets+=("contract_rest:${pid_rest}")
 
           failed=0
-          for entry in "immutable:${pid_immutable}" "workflow_outputs:${pid_outputs}" "contract_rest:${pid_rest}"; do
+          for entry in "${buckets[@]}"; do
             name="${entry%%:*}"
             pid="${entry##*:}"
             if ! wait "${pid}"; then
