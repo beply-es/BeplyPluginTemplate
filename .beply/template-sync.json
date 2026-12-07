@@ -27,6 +27,7 @@
     "scripts/ci/test_ci_dependencies.mjs",
     "scripts/ci/test_ci_dependencies_workflow.py",
     "scripts/ci/test_tests_secrets_isolation.py",
+    "scripts/ci/test_workflow_checkout_credentials.py",
     "scripts/ci/test_tools_contract.mjs",
     "scripts/ci/test_template_pin_contract.py",
     "scripts/ci/build_plugin_zip.py",
