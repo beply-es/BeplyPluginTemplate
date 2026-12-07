@@ -82,29 +82,62 @@ jobs:
         id: ci-deps
         run: node scripts/ci/read-ci-dependencies.mjs >> "$GITHUB_OUTPUT"
 
-      # ARC's system Python has no PyYAML (GitHub-hosted images did); pinned, in a venv.
+      # ARC's system Python has no PyYAML (GitHub-hosted images do); reuse system Python when available, else pinned venv.
       - name: Unit test immutable plugin artifact contract
         run: |
-          python3 -m venv "${RUNNER_TEMP}/contract-venv"
-          "${RUNNER_TEMP}/contract-venv/bin/pip" install --quiet --disable-pip-version-check 'PyYAML==6.0.2'
-          "${RUNNER_TEMP}/contract-venv/bin/python" -m unittest scripts/ci/test_immutable_plugin_contract.py scripts/ci/test_reusable_runners.py
-          "${RUNNER_TEMP}/contract-venv/bin/python" -m unittest scripts.ci.test_package_policy scripts.ci.test_template_sync_sha
-          "${RUNNER_TEMP}/contract-venv/bin/python" -m unittest scripts.ci.test_template_pin_contract
-          "${RUNNER_TEMP}/contract-venv/bin/python" -m unittest scripts.ci.test_ci_dependencies_workflow
-          "${RUNNER_TEMP}/contract-venv/bin/python" -m unittest scripts.ci.test_tests_secrets_isolation
-          "${RUNNER_TEMP}/contract-venv/bin/python" -m unittest scripts.ci.test_reusable_release_tag_gate
-          "${RUNNER_TEMP}/contract-venv/bin/python" -m unittest scripts.ci.test_workflow_checkout_credentials
-          "${RUNNER_TEMP}/contract-venv/bin/python" -m unittest scripts/template/test_fix_workflow_steps_outputs_in_run.py
+          set -euo pipefail
+          if python3 -c 'import yaml' 2>/dev/null; then
+            PYTHON_BIN="python3"
+          else
+            python3 -m venv "${RUNNER_TEMP}/contract-venv"
+            "${RUNNER_TEMP}/contract-venv/bin/pip" install --quiet --disable-pip-version-check 'PyYAML==6.0.2'
+            PYTHON_BIN="${RUNNER_TEMP}/contract-venv/bin/python"
+          fi
+
+          log_dir="${RUNNER_TEMP}/contract-tests"
+          mkdir -p "${log_dir}"
+
+          "${PYTHON_BIN}" -m unittest scripts/ci/test_immutable_plugin_contract.py > "${log_dir}/immutable.log" 2>&1 &
+          pid_immutable=$!
+
+          "${PYTHON_BIN}" -m unittest scripts/template/test_fix_workflow_steps_outputs_in_run.py > "${log_dir}/workflow_outputs.log" 2>&1 &
+          pid_outputs=$!
+
+          (
+            "${PYTHON_BIN}" -m unittest \
+              scripts/ci/test_reusable_runners.py \
+              scripts.ci.test_package_policy \
+              scripts.ci.test_template_sync_sha \
+              scripts.ci.test_template_pin_contract \
+              scripts.ci.test_ci_dependencies_workflow \
+              scripts.ci.test_tests_secrets_isolation \
+              scripts.ci.test_reusable_release_tag_gate \
+              scripts.ci.test_workflow_checkout_credentials
+          ) > "${log_dir}/contract_rest.log" 2>&1 &
+          pid_rest=$!
+
+          failed=0
+          for entry in "immutable:${pid_immutable}" "workflow_outputs:${pid_outputs}" "contract_rest:${pid_rest}"; do
+            name="${entry%%:*}"
+            pid="${entry##*:}"
+            if ! wait "${pid}"; then
+              echo "::error::Contract unittest bucket '${name}' failed."
+              cat "${log_dir}/${name}.log"
+              failed=1
+            fi
+          done
+          exit "${failed}"
 
       - name: Unit test one Tests run per SHA and draft PR gating
         run: python3 .github/ci/test_tests_workflow_triggers.py
 
       - name: Unit test source provenance manifest contract
         run: |
-          node --test scripts/ci/test_source_provenance_manifest.mjs
-          node --test scripts/ci/test_facturascripts_matrix.mjs
-          node --test scripts/ci/test_ci_dependencies.mjs
-          node --test scripts/ci/test_tools_contract.mjs
+          node --test \
+            scripts/ci/test_source_provenance_manifest.mjs \
+            scripts/ci/test_facturascripts_matrix.mjs \
+            scripts/ci/test_ci_dependencies.mjs \
+            scripts/ci/test_tools_contract.mjs
 
       - name: Validate documentation impact
         run: node scripts/ci/validate-docs-impact.mjs
@@ -150,19 +183,9 @@ jobs:
         facturascripts-ref: ${{ fromJSON(needs.quality_contract.outputs.fs_refs) }}
 
     steps:
-      - name: Checkout FacturaScripts
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
-        with:
-          repository: NeoRazorX/facturascripts
-          ref: ${{ matrix.facturascripts-ref }}
-          path: facturascripts
-          persist-credentials: false
-
       - name: Checkout Plugin
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
-          path: facturascripts/Plugins/${{ env.PLUGIN_FOLDER }}
-          fetch-depth: 0
           persist-credentials: false
 
       - name: Setup PHP
@@ -172,11 +195,11 @@ jobs:
           coverage: none
 
       - name: Lint PHP sources
-        working-directory: facturascripts
         run: |
           mapfile -d '' -t files < <(
-            find "Plugins/${PLUGIN_FOLDER}" \
+            find . \
               -type f -name '*.php' \
+              ! -path "./.git/*" \
               ! -path "*/vendor/*" \
               ! -path "*/node_modules/*" \
               -print0 | sort -z
@@ -216,7 +239,6 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
           path: facturascripts/Plugins/${{ env.PLUGIN_FOLDER }}
-          fetch-depth: 0
           persist-credentials: false
 
       # Solo el NOMBRE y si existe (true/false): el valor no llega a este paso. Un secreto que
@@ -300,7 +322,7 @@ jobs:
         run: |
           composer config platform.php 8.2.0
           composer config --json --merge policy.advisories.ignore '{"phpmailer/phpmailer":"Upstream FacturaScripts core tags (v2026.2/v2026.3) pin phpmailer/phpmailer 6.*; scoped to CI core test harness"}'
-          composer install --no-interaction --prefer-dist
+          composer install --no-interaction --prefer-dist --no-progress
 
       - name: Prepare config.php
         working-directory: facturascripts
@@ -427,7 +449,6 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
           path: facturascripts/Plugins/${{ env.PLUGIN_FOLDER }}
-          fetch-depth: 0
           persist-credentials: false
 
       # Solo el NOMBRE y si existe (true/false): el valor no llega a este paso. Un secreto que
@@ -529,7 +550,7 @@ jobs:
         run: |
           composer config platform.php 8.2.0
           composer config --json --merge policy.advisories.ignore '{"phpmailer/phpmailer":"Upstream FacturaScripts core tags (v2026.2/v2026.3) pin phpmailer/phpmailer 6.*; scoped to CI core test harness"}'
-          composer install --no-interaction --prefer-dist
+          composer install --no-interaction --prefer-dist --no-progress
 
       - name: Start local PostgreSQL
         if: steps.runtime-targets.outputs.has_tests == 'true'
@@ -621,7 +642,6 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
           path: facturascripts/Plugins/${{ env.PLUGIN_FOLDER }}
-          fetch-depth: 0
           persist-credentials: false
 
       # Solo el NOMBRE y si existe (true/false): el valor no llega a este paso. Un secreto que
@@ -723,20 +743,48 @@ jobs:
       - name: Install Composer dependencies
         if: steps.e2e-targets.outputs.has_tests == 'true'
         working-directory: facturascripts
+        env:
+          E2E_TESTS_DIR: ${{ steps.e2e-targets.outputs.tests_dir }}
         run: |
-          composer config platform.php 8.2.0
-          composer config --json --merge policy.advisories.ignore '{"phpmailer/phpmailer":"Upstream FacturaScripts core tags (v2026.2/v2026.3) pin phpmailer/phpmailer 6.*; scoped to CI core test harness"}'
-          composer install --no-interaction --prefer-dist
+          set -euo pipefail
+          log_dir="${RUNNER_TEMP}/e2e-deps"
+          mkdir -p "${log_dir}"
 
-      - name: Install core frontend dependencies
-        if: steps.e2e-targets.outputs.has_tests == 'true'
-        working-directory: facturascripts
-        run: npm install --no-fund --no-audit
+          (
+            composer config platform.php 8.2.0
+            composer config --json --merge policy.advisories.ignore '{"phpmailer/phpmailer":"Upstream FacturaScripts core tags (v2026.2/v2026.3) pin phpmailer/phpmailer 6.*; scoped to CI core test harness"}'
+            composer install --no-interaction --prefer-dist --no-progress
+          ) > "${log_dir}/composer.log" 2>&1 &
+          pid_composer=$!
 
-      - name: Start local PostgreSQL
-        if: steps.e2e-targets.outputs.has_tests == 'true'
-        working-directory: facturascripts
-        run: bash Plugins/${PLUGIN_FOLDER}/.github/ci/start-local-postgres.sh
+          (
+            npm_config_cache="${RUNNER_TEMP}/npm-cache-core" npm install --no-fund --no-audit
+          ) > "${log_dir}/core-npm.log" 2>&1 &
+          pid_core_npm=$!
+
+          (
+            bash "Plugins/${PLUGIN_FOLDER}/.github/ci/start-local-postgres.sh"
+          ) > "${log_dir}/postgres.log" 2>&1 &
+          pid_pg=$!
+
+          (
+            cd "${E2E_TESTS_DIR}"
+            npm_config_cache="${RUNNER_TEMP}/npm-cache-pw" npm ci --no-fund --no-audit
+            npx playwright install chromium
+          ) > "${log_dir}/playwright.log" 2>&1 &
+          pid_pw=$!
+
+          failed=0
+          for entry in "composer:${pid_composer}" "core-npm:${pid_core_npm}" "postgres:${pid_pg}" "playwright:${pid_pw}"; do
+            name="${entry%%:*}"
+            pid="${entry##*:}"
+            if ! wait "${pid}"; then
+              echo "::error::Parallel E2E setup task '${name}' failed."
+              cat "${log_dir}/${name}.log"
+              failed=1
+            fi
+          done
+          exit "${failed}"
 
       - name: Prepare config.php
         if: steps.e2e-targets.outputs.has_tests == 'true'
@@ -772,13 +820,6 @@ jobs:
           CI_PLUGIN_DEPENDENCIES: ${{ needs.quality_contract.outputs.dependency_folders }}
         run: php Plugins/${PLUGIN_FOLDER}/.github/ci/setup-runtime.php
 
-      - name: Install Playwright dependencies
-        if: steps.e2e-targets.outputs.has_tests == 'true'
-        working-directory: facturascripts/${{ steps.e2e-targets.outputs.tests_dir }}
-        run: |
-          npm ci
-          npx playwright install chromium
-
       - name: Start PHP server
         if: steps.e2e-targets.outputs.has_tests == 'true'
         working-directory: facturascripts
@@ -797,11 +838,11 @@ jobs:
       - name: Wait for application
         if: steps.e2e-targets.outputs.has_tests == 'true'
         run: |
-          for _ in $(seq 1 30); do
+          for _ in $(seq 1 120); do
             if curl -fsS http://127.0.0.1:8765/login >/dev/null; then
               exit 0
             fi
-            sleep 1
+            sleep 0.25
           done
           echo "::error::FacturaScripts server did not start in time."
           exit 1
