@@ -44,7 +44,7 @@ function populate(dir) {
   put('.github/workflows/promote-prod.yml', 'uses: ./.github/workflows/reusable-promote-immutable-plugin-candidate.yml\n')
   put('.github/workflows/reusable-immutable-plugin-candidate.yml', [
     'workflow_call:', 'scripts/ci/build_plugin_zip.py', 'gh release download', '--repo "${GITHUB_REPOSITORY}"', 'pending_review',
-    'build_source_provenance_manifest.mjs', `uses: actions/upload-artifact@${'a'.repeat(40)}`,
+    'build_source_provenance_manifest.mjs', `uses: beply-es/beply-ci-actions/.github/actions/upload-ci-evidence-r2@${'a'.repeat(40)}`,
     'name: plugin-source-provenance-${{ github.run_id }}-${{ github.run_attempt }}', 'needs: source_provenance', 'sourceProvenance=${SOURCE_PROVENANCE_LOCATOR}',
   ].join('\n'))
   put('.github/workflows/reusable-promote-immutable-plugin-candidate.yml', [
