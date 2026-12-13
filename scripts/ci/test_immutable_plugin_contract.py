@@ -427,11 +427,14 @@ if __name__ == "__main__":
 class SourceProvenanceCarrierTests(unittest.TestCase):
     """Estructura que el verificador del backend exige al publicador por tag.
 
-    El backend (raiz `tag-publisher`) lee este reusable en el SHA permitido y
-    exige: job interno `source_provenance` con nombre exacto, un unico paso de
-    subida `actions/upload-artifact@<sha40>` con el nombre de artefacto literal y
-    sin `continue-on-error`; y el job del POST separado con `needs`, para que el
-    job publicador ya este `completed/success` cuando el backend lo consulta.
+    El backend (raiz `tag-publisher`, transporte `r2-ci-evidence-v1`) lee este
+    reusable en el SHA permitido y exige: job interno `source_provenance` con
+    nombre exacto, un unico paso de subida
+    `beply-es/beply-ci-actions/.github/actions/upload-ci-evidence-r2@<sha40>`
+    con el nombre de carrier y path literales y sin `continue-on-error` (0 bytes
+    de GitHub Actions Artifact storage); y el job del POST separado con `needs`,
+    para que el job publicador ya este `completed/success` cuando el backend lo
+    consulta.
     """
 
     ROOT = Path(__file__).resolve().parents[2]
@@ -439,12 +442,17 @@ class SourceProvenanceCarrierTests(unittest.TestCase):
     INNER_JOB_NAME = "Publish Immutable Release And Source Provenance Carrier"
     UPLOAD_STEP_NAME = "Upload plugin source provenance carrier"
     ARTIFACT_NAME = "plugin-source-provenance-${{ github.run_id }}-${{ github.run_attempt }}"
+    R2_UPLOAD_ACTION_RE = r"^beply-es/beply-ci-actions/\.github/actions/upload-ci-evidence-r2@[0-9a-f]{40}$"
+    R2_UPLOAD_PATH = ".ci-provenance/plugin-source-provenance.json"
 
     def _candidate(self):
         path = self.ROOT / ".github/workflows/reusable-immutable-plugin-candidate.yml"
         return yaml.safe_load(path.read_text(encoding="utf-8"))
 
     def test_inner_publisher_job_uploads_exactly_one_pinned_carrier(self) -> None:
+        raw_text = (self.ROOT / ".github/workflows/reusable-immutable-plugin-candidate.yml").read_text(encoding="utf-8")
+        self.assertNotIn("actions/upload-artifact", raw_text)
+        self.assertNotIn("actions/download-artifact", raw_text)
         jobs = self._candidate()["jobs"]
         inner = jobs[self.INNER_JOB_KEY]
         self.assertEqual(inner["name"], self.INNER_JOB_NAME)
@@ -456,14 +464,20 @@ class SourceProvenanceCarrierTests(unittest.TestCase):
         uploads = [step for step in inner["steps"] if step.get("name") == self.UPLOAD_STEP_NAME]
         self.assertEqual(len(uploads), 1)
         upload = uploads[0]
-        self.assertRegex(upload["uses"], r"^actions/upload-artifact@[0-9a-f]{40}$")
+        self.assertRegex(upload["uses"], self.R2_UPLOAD_ACTION_RE)
         self.assertEqual(upload["with"]["name"], self.ARTIFACT_NAME)
+        self.assertEqual(upload["with"]["path"], self.R2_UPLOAD_PATH)
+        self.assertIn(upload["with"]["environment"], ("dev", "prod"))
         self.assertEqual(upload["with"].get("if-no-files-found"), "error")
         self.assertNotIn("continue-on-error", upload)
         # Solo condicionado a que el llamador reclame la procedencia; con la
         # reclamacion activa corre siempre y el backend exige su success.
         self.assertEqual(upload.get("if"), "inputs.submit_source_provenance")
-        self.assertEqual(inner["outputs"]["artifact_id"], "${{ steps.provenance_carrier.outputs.artifact-id }}")
+        self.assertEqual(inner["outputs"]["carrier_object_key"], "${{ steps.provenance_carrier_identity.outputs.object_key }}")
+        self.assertEqual(inner["outputs"]["carrier_bundle_sha256"], "${{ steps.provenance_carrier_identity.outputs.bundle_sha256 }}")
+        self.assertEqual(inner["outputs"]["carrier_bundle_size"], "${{ steps.provenance_carrier_identity.outputs.bundle_size }}")
+        self.assertEqual(inner["outputs"]["carrier_manifest_sha256"], "${{ steps.provenance_carrier_identity.outputs.manifest_sha256 }}")
+        self.assertEqual(inner["outputs"]["carrier_manifest_size"], "${{ steps.provenance_carrier_identity.outputs.manifest_size }}")
         self.assertEqual(upload.get("id"), "provenance_carrier")
 
     def test_carrier_upload_and_its_validation_run_only_when_provenance_is_submitted(self) -> None:
@@ -563,11 +577,19 @@ class SourceProvenanceCarrierTests(unittest.TestCase):
         self.assertIn('-F "sourceProvenanceEnvironment=${SOURCE_PROVENANCE_ENVIRONMENT}"', body)
         self.assertIn('-F "sourceBranch=${GITHUB_REF_NAME}"', body)
         self.assertIn('-F "releaseTrack=${RELEASE_TRACK}"', body)
-        self.assertIn("manifestArtifactId:$manifestArtifactId", body)
+        self.assertIn("--arg transport 'r2-ci-evidence-v1'", body)
+        self.assertIn("objectKey:$objectKey,bundleSha256:$bundleSha256,bundleSize:$bundleSize,manifestSha256:$manifestSha256,manifestSize:$manifestSize", body)
         env = upload_dev["env"]
-        self.assertEqual(env["MANIFEST_ARTIFACT_ID"], "${{ needs.source_provenance.outputs.artifact_id }}")
+        self.assertEqual(env["CARRIER_OBJECT_KEY"], "${{ needs.source_provenance.outputs.carrier_object_key }}")
+        self.assertEqual(env["CARRIER_BUNDLE_SHA256"], "${{ needs.source_provenance.outputs.carrier_bundle_sha256 }}")
+        self.assertEqual(env["CARRIER_BUNDLE_SIZE"], "${{ needs.source_provenance.outputs.carrier_bundle_size }}")
+        self.assertEqual(env["CARRIER_MANIFEST_SHA256"], "${{ needs.source_provenance.outputs.carrier_manifest_sha256 }}")
+        self.assertEqual(env["CARRIER_MANIFEST_SIZE"], "${{ needs.source_provenance.outputs.carrier_manifest_size }}")
         self.assertEqual(env["PUBLISHER_JOB_ID"], "${{ needs.source_provenance.outputs.publisher_job_id }}")
         inputs = doc[True]["workflow_call"]["inputs"] if True in doc else doc["on"]["workflow_call"]["inputs"]
+        secrets_decl = doc[True]["workflow_call"]["secrets"] if True in doc else doc["on"]["workflow_call"]["secrets"]
+        self.assertIs(secrets_decl["CI_EVIDENCE_S3_ACCESS_KEY_ID"]["required"], False)
+        self.assertIs(secrets_decl["CI_EVIDENCE_S3_SECRET_ACCESS_KEY"]["required"], False)
         self.assertEqual(inputs["source_provenance_environment"]["default"], "dev")
         self.assertIs(inputs["submit_source_provenance"]["default"], True)
         self.assertEqual(inputs["caller_job_key"]["default"], "publish_immutable_candidate")
@@ -793,7 +815,11 @@ esac
             "SOURCE_PUBLISHED_AT": "2026-10-08T00:00:00Z",
             "SUBMIT_SOURCE_PROVENANCE": provenance,
             "SOURCE_PROVENANCE_ENVIRONMENT": "dev",
-            "MANIFEST_ARTIFACT_ID": "7",
+            "CARRIER_OBJECT_KEY": "ci-evidence/v1/dev/beply-es/beplydemo/release-plugin/5/1/publish-immutable-candidate/" + "e" * 40 + "/plugin-source-provenance-5-1-20261213T162500Z.tar.gz",
+            "CARRIER_BUNDLE_SHA256": "sha256:" + "a" * 64,
+            "CARRIER_BUNDLE_SIZE": "1024",
+            "CARRIER_MANIFEST_SHA256": "sha256:" + "b" * 64,
+            "CARRIER_MANIFEST_SIZE": "512",
             "PUBLISHER_JOB_ID": "8",
             "GITHUB_REPOSITORY": self.REPOSITORY,
             "GITHUB_REF_NAME": self.TAG,
@@ -832,6 +858,9 @@ esac
                 self.assertTrue(calls[1].endswith("https://dev.fixture.invalid/api/v1/plugins/pending-releases"))
                 self.assertIn("candidate_kind=plugin_version\n", output)
                 self.assertIn(f"version_id={self.VERSION_ID}\n", output)
+                if provenance == "true":
+                    self.assertIn('"transport":"r2-ci-evidence-v1"', calls[0])
+                    self.assertNotIn("manifestArtifactId", calls[0])
 
     def test_unrelated_rows_and_identity_casing_do_not_change_the_witness(self) -> None:
         unrelated = {"versionId": "66666666-6666-4666-8666-666666666666", "version": "0.9", "sourceReleaseTag": "v0.9"}

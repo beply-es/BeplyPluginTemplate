@@ -44,6 +44,10 @@ on:
         required: false
       BEPLY_DEV_PLUGIN_ARTIFACT_SIGNATURE_KEY_ID:
         required: false
+      CI_EVIDENCE_S3_ACCESS_KEY_ID:
+        required: false
+      CI_EVIDENCE_S3_SECRET_ACCESS_KEY:
+        required: false
     outputs:
       plugin_name:
         value: ${{ jobs.publish.outputs.plugin_name }}
@@ -67,8 +71,16 @@ on:
         value: ${{ jobs.publish.outputs.source_sha }}
       candidate_evidence_json:
         value: ${{ jobs.publish.outputs.candidate_evidence_json }}
-      source_provenance_artifact_id:
-        value: ${{ jobs.source_provenance.outputs.artifact_id }}
+      source_provenance_carrier_object_key:
+        value: ${{ jobs.source_provenance.outputs.carrier_object_key }}
+      source_provenance_carrier_bundle_sha256:
+        value: ${{ jobs.source_provenance.outputs.carrier_bundle_sha256 }}
+      source_provenance_carrier_bundle_size:
+        value: ${{ jobs.source_provenance.outputs.carrier_bundle_size }}
+      source_provenance_carrier_manifest_sha256:
+        value: ${{ jobs.source_provenance.outputs.carrier_manifest_sha256 }}
+      source_provenance_carrier_manifest_size:
+        value: ${{ jobs.source_provenance.outputs.carrier_manifest_size }}
       source_provenance_publisher_job_id:
         value: ${{ jobs.source_provenance.outputs.publisher_job_id }}
       source_provenance_manifest_sha256:
@@ -78,12 +90,14 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
-  # The platform verifier (tag-publisher trust root) reads THIS job at the
-  # allowlisted template SHA: its key, its name, and exactly one upload step
-  # named "Upload plugin source provenance carrier" using
-  # actions/upload-artifact@<sha40> with the literal artifact name below. The
-  # POST lives in a separate job that `needs:` this one, so the publisher job is
-  # already completed/success when the platform reads the run jobs API.
+  # The platform verifier (tag-publisher trust root, transport r2-ci-evidence-v1)
+  # reads THIS job at the allowlisted template SHA: its key, its name, and
+  # exactly one upload step named "Upload plugin source provenance carrier" using
+  # beply-es/beply-ci-actions/.github/actions/upload-ci-evidence-r2@<sha40> with
+  # the literal carrier name and path below (0 bytes of GitHub Actions Artifact
+  # storage). The POST lives in a separate job that `needs:` this one, so the
+  # publisher job is already completed/success when the platform reads the run
+  # jobs API and custody receipt log.
   source_provenance:
     name: Publish Immutable Release And Source Provenance Carrier
     runs-on: ${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
@@ -99,7 +113,11 @@ jobs:
       source_published_at: ${{ steps.release_metadata.outputs.source_published_at }}
       publisher_job_id: ${{ steps.provenance_manifest.outputs.publisher_job_id }}
       manifest_sha256: ${{ steps.provenance_manifest.outputs.manifest_sha256 }}
-      artifact_id: ${{ steps.provenance_carrier.outputs.artifact-id }}
+      carrier_object_key: ${{ steps.provenance_carrier_identity.outputs.object_key }}
+      carrier_bundle_sha256: ${{ steps.provenance_carrier_identity.outputs.bundle_sha256 }}
+      carrier_bundle_size: ${{ steps.provenance_carrier_identity.outputs.bundle_size }}
+      carrier_manifest_sha256: ${{ steps.provenance_carrier_identity.outputs.manifest_sha256 }}
+      carrier_manifest_size: ${{ steps.provenance_carrier_identity.outputs.manifest_size }}
     steps:
       - name: Install pinned GitHub CLI
         env:
@@ -349,31 +367,64 @@ jobs:
           MANIFEST_DIR: ${{ runner.temp }}/plugin-source-provenance
           CALLER_JOB_KEY: ${{ inputs.caller_job_key }}
           PUBLISHER_JOB_NAME: Publish Immutable Release And Source Provenance Carrier
-        run: node contract/scripts/ci/build_source_provenance_manifest.mjs
+        run: |
+          set -euo pipefail
+          node contract/scripts/ci/build_source_provenance_manifest.mjs
+          install -D -m 0600 \
+            "${MANIFEST_DIR}/plugin-source-provenance.json" \
+            "${GITHUB_WORKSPACE}/.ci-provenance/plugin-source-provenance.json"
 
       # Only a caller that claims provenance has a consumer for the carrier; a
       # caller with submit_source_provenance=false (BeplyCRM, Calendar, ...)
-      # must not fail its release on an artifact upload nobody reads.
+      # must not upload a carrier nobody reads. Uses R2 (r2-ci-evidence-v1) so
+      # plugin releases consume 0 bytes of GitHub Actions Artifact storage.
       - name: Upload plugin source provenance carrier
         id: provenance_carrier
         if: inputs.submit_source_provenance
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: beply-es/beply-ci-actions/.github/actions/upload-ci-evidence-r2@8e109e389a17c2a6e4af44229faa6b7821b73382
+        env:
+          CI_EVIDENCE_S3_ACCESS_KEY_ID: ${{ secrets.CI_EVIDENCE_S3_ACCESS_KEY_ID }}
+          CI_EVIDENCE_S3_SECRET_ACCESS_KEY: ${{ secrets.CI_EVIDENCE_S3_SECRET_ACCESS_KEY }}
+          CI_EVIDENCE_S3_ENDPOINT: ${{ vars.CI_EVIDENCE_S3_ENDPOINT }}
+          CI_EVIDENCE_S3_BUCKET: beply-ci-evidence-dev
+          CI_EVIDENCE_S3_SCOPE: dev
         with:
           name: plugin-source-provenance-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ steps.provenance_manifest.outputs.manifest_path }}
+          path: .ci-provenance/plugin-source-provenance.json
+          environment: dev
+          retention-days: 90
           if-no-files-found: error
 
       - name: Validate source provenance carrier identity
+        id: provenance_carrier_identity
         if: inputs.submit_source_provenance
         env:
-          ARTIFACT_ID: ${{ steps.provenance_carrier.outputs.artifact-id }}
-          ARTIFACT_DIGEST: ${{ steps.provenance_carrier.outputs.artifact-digest }}
+          CARRIER_LOCATOR: ${{ steps.provenance_carrier.outputs.locator }}
+          CARRIER_BUNDLE_SHA256: ${{ steps.provenance_carrier.outputs.sha256 }}
+          CARRIER_BUNDLE_SIZE: ${{ steps.provenance_carrier.outputs.size }}
+          CARRIER_MANIFEST_SHA256: ${{ steps.provenance_carrier.outputs.manifest-sha256 }}
+          CARRIER_MANIFEST_SIZE: ${{ steps.provenance_carrier.outputs.manifest-size }}
           PUBLISHER_JOB_ID: ${{ steps.provenance_manifest.outputs.publisher_job_id }}
         run: |
           set -euo pipefail
-          [[ "${ARTIFACT_ID}" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "::error::carrier artifact id is missing"; exit 1; }
+          EXPECTED_PREFIX="s3://beply-ci-evidence-dev/"
+          case "${CARRIER_LOCATOR}" in
+            "${EXPECTED_PREFIX}"*) OBJECT_KEY="${CARRIER_LOCATOR#"${EXPECTED_PREFIX}"}" ;;
+            *) echo "::error::carrier R2 locator prefix is missing or invalid"; exit 1 ;;
+          esac
+          [[ "${OBJECT_KEY}" =~ ^ci-evidence/v1/[a-z0-9/._-]+-[0-9]{8}T[0-9]{6}Z\.tar\.gz$ ]] || { echo "::error::carrier object key is invalid"; exit 1; }
           [[ "${PUBLISHER_JOB_ID}" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "::error::publisher job id is missing"; exit 1; }
-          [[ "${ARTIFACT_DIGEST}" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::carrier artifact digest is missing"; exit 1; }
+          [[ "${CARRIER_BUNDLE_SHA256}" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::carrier bundle sha256 is missing"; exit 1; }
+          [[ "${CARRIER_BUNDLE_SIZE}" =~ ^[1-9][0-9]{0,7}$ ]] && [ "${CARRIER_BUNDLE_SIZE}" -le 2097152 ] || { echo "::error::carrier bundle size is invalid"; exit 1; }
+          [[ "${CARRIER_MANIFEST_SHA256}" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::carrier sidecar sha256 is missing"; exit 1; }
+          [[ "${CARRIER_MANIFEST_SIZE}" =~ ^[1-9][0-9]{0,5}$ ]] && [ "${CARRIER_MANIFEST_SIZE}" -le 65536 ] || { echo "::error::carrier sidecar size is invalid"; exit 1; }
+          {
+            echo "object_key=${OBJECT_KEY}"
+            echo "bundle_sha256=sha256:${CARRIER_BUNDLE_SHA256}"
+            echo "bundle_size=${CARRIER_BUNDLE_SIZE}"
+            echo "manifest_sha256=sha256:${CARRIER_MANIFEST_SHA256}"
+            echo "manifest_size=${CARRIER_MANIFEST_SIZE}"
+          } >> "${GITHUB_OUTPUT}"
 
   publish:
     name: Publish One Immutable Candidate And Upload Same Bytes To DEV
@@ -544,7 +595,11 @@ jobs:
           SOURCE_PUBLISHED_AT: ${{ needs.source_provenance.outputs.source_published_at }}
           SUBMIT_SOURCE_PROVENANCE: ${{ inputs.submit_source_provenance }}
           SOURCE_PROVENANCE_ENVIRONMENT: ${{ inputs.source_provenance_environment }}
-          MANIFEST_ARTIFACT_ID: ${{ needs.source_provenance.outputs.artifact_id }}
+          CARRIER_OBJECT_KEY: ${{ needs.source_provenance.outputs.carrier_object_key }}
+          CARRIER_BUNDLE_SHA256: ${{ needs.source_provenance.outputs.carrier_bundle_sha256 }}
+          CARRIER_BUNDLE_SIZE: ${{ needs.source_provenance.outputs.carrier_bundle_size }}
+          CARRIER_MANIFEST_SHA256: ${{ needs.source_provenance.outputs.carrier_manifest_sha256 }}
+          CARRIER_MANIFEST_SIZE: ${{ needs.source_provenance.outputs.carrier_manifest_size }}
           PUBLISHER_JOB_ID: ${{ needs.source_provenance.outputs.publisher_job_id }}
         run: |
           set -euo pipefail
@@ -564,17 +619,26 @@ jobs:
             -F "sourcePublishedAt=${SOURCE_PUBLISHED_AT}"
           )
           if [ "${SUBMIT_SOURCE_PROVENANCE}" = "true" ]; then
-            # Locator of the carrier uploaded by the completed `source_provenance`
-            # job. With a locator the platform binds sourceBranch to the tag ref,
-            # so the track is sent explicitly.
-            [[ "${MANIFEST_ARTIFACT_ID}" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "::error::carrier artifact id is missing"; exit 1; }
+            # Locator of the R2 carrier uploaded by the completed `source_provenance`
+            # job (`r2-ci-evidence-v1`). With a locator the platform binds sourceBranch
+            # to the tag ref, so the track is sent explicitly.
             [[ "${PUBLISHER_JOB_ID}" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "::error::publisher job id is missing"; exit 1; }
+            [[ "${CARRIER_OBJECT_KEY}" =~ ^ci-evidence/v1/[a-z0-9/._-]+-[0-9]{8}T[0-9]{6}Z\.tar\.gz$ ]] || { echo "::error::carrier object key is missing"; exit 1; }
+            [[ "${CARRIER_BUNDLE_SHA256}" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::carrier bundle sha256 is missing"; exit 1; }
+            [[ "${CARRIER_BUNDLE_SIZE}" =~ ^[1-9][0-9]{0,7}$ ]] || { echo "::error::carrier bundle size is missing"; exit 1; }
+            [[ "${CARRIER_MANIFEST_SHA256}" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::carrier sidecar sha256 is missing"; exit 1; }
+            [[ "${CARRIER_MANIFEST_SIZE}" =~ ^[1-9][0-9]{0,5}$ ]] || { echo "::error::carrier sidecar size is missing"; exit 1; }
             SOURCE_PROVENANCE_LOCATOR="$(jq -cn \
+              --arg transport 'r2-ci-evidence-v1' \
               --argjson runId "${GITHUB_RUN_ID}" \
               --argjson runAttempt "${GITHUB_RUN_ATTEMPT}" \
               --argjson publisherJobId "${PUBLISHER_JOB_ID}" \
-              --argjson manifestArtifactId "${MANIFEST_ARTIFACT_ID}" \
-              '{runId:$runId,runAttempt:$runAttempt,publisherJobId:$publisherJobId,manifestArtifactId:$manifestArtifactId}')"
+              --arg objectKey "${CARRIER_OBJECT_KEY}" \
+              --arg bundleSha256 "${CARRIER_BUNDLE_SHA256}" \
+              --argjson bundleSize "${CARRIER_BUNDLE_SIZE}" \
+              --arg manifestSha256 "${CARRIER_MANIFEST_SHA256}" \
+              --argjson manifestSize "${CARRIER_MANIFEST_SIZE}" \
+              '{transport:$transport,runId:$runId,runAttempt:$runAttempt,publisherJobId:$publisherJobId,objectKey:$objectKey,bundleSha256:$bundleSha256,bundleSize:$bundleSize,manifestSha256:$manifestSha256,manifestSize:$manifestSize}')"
             CURL_FIELDS+=(
               -F "sourceBranch=${GITHUB_REF_NAME}"
               -F "releaseTrack=${RELEASE_TRACK}"

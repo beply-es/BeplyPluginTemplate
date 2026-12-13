@@ -59,9 +59,10 @@ if (isTemplate) {
   check(candidate.includes('pending_review'), 'Candidate contract must leave the DEV candidate pending review')
   check(candidate.includes('build_source_provenance_manifest.mjs'), 'Candidate contract must build the source provenance manifest')
   check(
-    /uses:\s*actions\/upload-artifact@[0-9a-f]{40}/.test(candidate)
+    /uses:\s*beply-es\/beply-ci-actions\/\.github\/actions\/upload-ci-evidence-r2@[0-9a-f]{40}/.test(candidate)
+      && !/actions\/upload-artifact/.test(candidate)
       && candidate.includes('name: plugin-source-provenance-${{ github.run_id }}-${{ github.run_attempt }}'),
-    'Candidate contract must upload the source provenance carrier with a pinned action and the exact artifact name',
+    'Candidate contract must upload the source provenance carrier via pinned upload-ci-evidence-r2 (never actions/upload-artifact) with the exact carrier name',
   )
   check(candidate.includes('needs: source_provenance'), 'Candidate POST must run after the source provenance carrier job')
   check(candidate.includes('sourceProvenance=${SOURCE_PROVENANCE_LOCATOR}'), 'Candidate contract must send the source provenance locator')
