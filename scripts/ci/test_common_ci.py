@@ -381,6 +381,18 @@ class ApplyCommonCiTest(unittest.TestCase):
                     public function testReadsSource(): void {
                         $this->assertNotEmpty(file_get_contents(__DIR__ . '/../Lib/A.php'));
                     }
+
+                    /** Una línea de doc. */
+                    public function testOneLineDoc(): void {
+                        $this->assertNotEmpty(file_get_contents(__DIR__ . '/../Model/B.php'));
+                    }
+
+                    /**
+                     * Doc multilínea.
+                     */
+                    public function testMultiLineDoc(): void {
+                        $this->assertNotEmpty(file_get_contents(__DIR__ . '/../View/C.html.twig'));
+                    }
                 }
                 """)
             for lang in LANGS:
@@ -388,7 +400,7 @@ class ApplyCommonCiTest(unittest.TestCase):
             script = HERE.parent / "template" / "apply_common_ci.py"
             out = subprocess.run([sys.executable, "-B", str(script), "--plugin", str(root), "--template-ref", SHA,
                                   "--mark-static-contracts"], capture_output=True, text=True, check=True).stdout
-            self.assertIn("1 tests marcados", out)
+            self.assertIn("3 tests marcados", out)
             caller = (root / ".github/workflows/beply-common-ci.yml").read_text()
             self.assertIn(f"reusable-plugin-quality.yml@{SHA}", caller)
             self.assertIn(f"template_ref: {SHA}", caller)
@@ -396,7 +408,11 @@ class ApplyCommonCiTest(unittest.TestCase):
             self.assertEqual(policy.check_matrix(policy.load_matrix(root)), [])
             self.assertTrue((root / ".beply/coverage-floor.json").is_file())
             test_src = (root / "Test/SrcTest.php").read_text()
-            self.assertIn("@group static-contract", test_src)
+            self.assertEqual(test_src.count("@group static-contract"), 3)
+            self.assertIn("/**\n     * Una línea de doc.\n     *\n     * @group static-contract\n     */", test_src)
+            if subprocess.run(["php", "-v"], capture_output=True).returncode == 0:
+                lint = subprocess.run(["php", "-l", str(root / "Test/SrcTest.php")], capture_output=True, text=True)
+                self.assertEqual(lint.returncode, 0, lint.stdout + lint.stderr)
             self.assertEqual([f for f in check_tests_quality.Checker(root).run() if f.rule == "TST10"], [])
             code, _ = quiet(common_ci_prepare.main, ["--root", str(root), "--plugin-folder", "Demo", "--template-ref", SHA])
             self.assertEqual(code, 0)

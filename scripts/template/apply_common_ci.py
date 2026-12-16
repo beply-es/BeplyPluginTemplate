@@ -162,7 +162,15 @@ def mark_static_contracts(plugin: Path, findings: list, dry: bool) -> int:
                 before = text[: fn.start()]
                 doc_end = before.rstrip().endswith("*/")
                 attr = f"{indent}#[\\PHPUnit\\Framework\\Attributes\\Group('static-contract')]\n"
-                if doc_end:
+                last = before.rstrip().rsplit("\n", 1)[-1].strip()
+                if doc_end and last.startswith("/**"):
+                    # Docblock de una línea: /** Texto */ -> multilínea con el grupo.
+                    body = last[3:-2].strip()
+                    keep = before.rstrip()[: before.rstrip().rfind("\n") + 1]
+                    lines_doc = [f"{indent}/**"] + ([f"{indent} * {body}", f"{indent} *"] if body else [])
+                    lines_doc += [f"{indent} * @group static-contract", f"{indent} */"]
+                    text = keep + "\n".join(lines_doc) + "\n" + attr + text[fn.start():]
+                elif doc_end:
                     close_line = before.rstrip().rfind("\n") + 1
                     head = before[:close_line]
                     if "@group static-contract" not in before[before.rfind("/**"):]:
