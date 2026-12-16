@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Higiene común en CI (workflow `Hygiene`, `scripts/ci/plugin_hygiene.py`, aplicación con `scripts/template/apply_hygiene.py`): cabecera de `DEUDA.md` calculada con vencidas por versión/fecha y filas con persona y plazo comprobable (BEP-4356); ficheros que no son código, tamaño, nombres de cliente desde el secreto `BEPLY_CLIENT_DENYLIST` y `export-ignore` (BEP-4358); dependencias fijadas, `.beply/dependencies.json` con motivo para versiones de desarrollo o mayores atrasadas y `dependabot.yml` (BEP-4359); sin `final` en `Lib/` y test `DinamicProxyContractTest` (BEP-4374); restos del canal de tools antiguo donde ya hay `BeplyToolProvider` (BEP-4389); `facturascripts.ini`, `CHANGELOG.md` y tag coincidentes, un solo decimal porque FacturaScripts lee 14.10 como 14.1 (BEP-4390).
+
+- La release común falla si no publica (BEP-4785): la lectura de identidad del catálogo DEV ya no manda `releaseTrack` sin `sourceReleaseTag`/`sourceBranch` (el backend respondía 400 y ninguna versión llegaba a DEV, p. ej. BeplyCitas 2.53-2.55); el candidato comprueba ini, CHANGELOG y tag antes de publicar, y `scripts/ci/check_release_fails_closed.py` impide `exit 0` cuando falta un secreto en workflows de release propios.
+
 - El ZIP del plugin ya no lleva `DEUDA.md` (en cualquier carpeta) ni la carpeta raíz `landing/`: siguen en Git por contrato de la skill de plugins, pero contienen deuda con responsables y precios, y no son del cliente. Nombre exacto y sensible a mayúsculas (`deuda.md`, `DEUDA.md.bak`, `Landing/` o `landing2/` sí entran); `landing` solo en la raíz. Afecta a cada plugin cuando suba su `contract_sha` (TAREA-812, BricoDepotIntegration 1.1).
 
 - El contrato CI comprueba el mismo SHA fijado para release y promocion en los plugins.

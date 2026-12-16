@@ -1,22 +1,23 @@
 # Tools
 
-Esta carpeta contiene el contrato de IA del plugin.
+Las capacidades IA del plugin siguen el contrato `beply.tools/v1`: una sola clase
+`Lib/BeplyToolProvider.php` (`FacturaScripts\Plugins\<Plugin>\Lib\BeplyToolProvider`) que
+BeplyChatAI (Bep y MCP) descubre por convención. Receta completa en la skill `beply-dev-fs`,
+`references/08-tools-ia.md`.
 
-## Archivos
+## Canal antiguo retirado (BEP-4389)
 
-- `manifest.json`: tools, packs, runtime functions, permisos, overrides y docs.
-- `../Lib/BeplyAgentToolProvider.php`: provider que descubre `BeplyAgents`.
-- `../Lib/TemplateToolExecutor.php`: executor placeholder que debe sustituirse por uno real.
+`Lib/BeplyAgentToolProvider.php`, un `Tools/manifest.json` sin tools y su ejecutor
+(`*ToolExecutor`, `*ToolsManifest`) son restos de la plantilla antigua. Donde ya existe
+`Lib/BeplyToolProvider.php` se borran con:
 
-## Para anadir una tool
+```bash
+python3 scripts/ci/plugin_hygiene.py legacy-tools --fix
+```
 
-1. Declarar `tools[]` con `id`, `name`, `description`, `category`, `icon`.
-2. Declarar `runtimeTools[]` con JSON schema estricto y `additionalProperties: false`.
-3. Declarar permisos y riesgo de mutacion.
-4. Implementar executor en `Lib/`.
-5. Anadir tests unitarios y runtime.
-6. Anadir documentacion de usuario y entrada en `docs/docs-sync/impact-map.json`.
+El workflow `Hygiene` impide que vuelvan.
 
 ## Regla de seguridad
 
-Si una tool escribe datos, el primer release debe ser `review_required`. Para pasar a autonomia hace falta decision explicita, tests y documentacion del riesgo.
+Si una tool escribe datos, el primer release debe ser `review_required`. Para pasar a autonomía
+hace falta decisión explícita, tests y documentación del riesgo.

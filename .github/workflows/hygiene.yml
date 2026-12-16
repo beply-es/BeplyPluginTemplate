@@ -1,0 +1,62 @@
+name: Hygiene
+
+# Higiene, código y release comunes (BEP-4356, BEP-4358, BEP-4359, BEP-4374, BEP-4389, BEP-4390).
+# Lo sincroniza la plantilla (overwrite): no editar en el plugin. Excepciones con motivo en .beply/hygiene.json.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hygiene-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene:
+    name: Plugin Hygiene
+    timeout-minutes: 10
+    runs-on: ${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          # fetch-depth 0 trae también los tags que usa el check de versión.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Self-test of the hygiene checks
+        run: python3 -m unittest scripts/ci/test_plugin_hygiene.py scripts/ci/test_check_release_fails_closed.py
+
+      - name: DEUDA.md header and rows (BEP-4356)
+        if: always()
+        run: python3 scripts/ci/plugin_hygiene.py deuda
+
+      - name: Non-code files, client names and export-ignore (BEP-4358)
+        if: always()
+        env:
+          BEPLY_CLIENT_DENYLIST: ${{ secrets.BEPLY_CLIENT_DENYLIST }}
+        run: python3 scripts/ci/plugin_hygiene.py files --require-client-denylist
+
+      - name: Pinned third-party dependencies (BEP-4359)
+        if: always()
+        run: python3 scripts/ci/plugin_hygiene.py deps
+
+      - name: No final classes in Lib (BEP-4374)
+        if: always()
+        run: python3 scripts/ci/plugin_hygiene.py final
+
+      - name: No legacy tool provider leftovers (BEP-4389)
+        if: always()
+        run: python3 scripts/ci/plugin_hygiene.py legacy-tools
+
+      - name: facturascripts.ini, CHANGELOG and tags agree (BEP-4390)
+        if: always()
+        run: python3 scripts/ci/plugin_hygiene.py version
+
+      - name: Release workflow fails closed (BEP-4785)
+        if: always()
+        run: python3 scripts/ci/check_release_fails_closed.py

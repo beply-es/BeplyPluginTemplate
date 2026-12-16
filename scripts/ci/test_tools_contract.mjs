@@ -154,3 +154,18 @@ test('C2: plantilla exige proveedor incluso sin tools', () => fixture((dir) => {
   assert.notEqual(result.status, 0)
   assert.match(result.stdout + result.stderr, /Lib\/BeplyAgentToolProvider\.php/)
 }))
+test('BEP-4389: plugin con BeplyToolProvider no necesita el manifiesto antiguo', () => fixture((dir) => {
+  demo(dir)
+  rmSync(join(dir, 'Tools/manifest.json'))
+  let result = run(dir)
+  assert.notEqual(result.status, 0)
+  assert.match(result.stdout + result.stderr, /Tools\/manifest\.json/)
+  writeFileSync(join(dir, 'Lib/BeplyToolProvider.php'), '<?php\n')
+  result = run(dir)
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+}))
+test('BEP-4389: la plantilla sigue exigiendo su manifiesto', () => fixture((dir) => {
+  writeFileSync(join(dir, 'Lib/BeplyToolProvider.php'), '<?php\n')
+  rmSync(join(dir, 'Tools/manifest.json'))
+  assert.notEqual(run(dir).status, 0)
+}))

@@ -1,0 +1,7 @@
+{
+  "people": ["Tono", "Saúl", "Saul", "Natalia"],
+  "changelogSinceTag": "v1.2",
+  "files": {
+    "allow": []
+  }
+}

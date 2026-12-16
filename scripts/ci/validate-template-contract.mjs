@@ -45,7 +45,6 @@ for (const path of [
   'scripts/ci/read-facturascripts-matrix.mjs',
   '.beply/template-lock.json',
   '.beply/template-sync.json',
-  'Tools/manifest.json',
   'Tools/README.md',
   'docs/CODEX-WORKFLOW.md',
   'docs/TESTING.md',
@@ -158,7 +157,15 @@ if (isTemplate) {
   }
 }
 
-const toolsManifest = readJson('Tools/manifest.json')
+// BEP-4389: con el contrato beply.tools/v1 (Lib/BeplyToolProvider.php) el manifiesto
+// antiguo vacío se borra; sin ese proveedor el manifiesto sigue siendo obligatorio.
+const hasModernToolProvider = existsSync(resolve(root, 'Lib/BeplyToolProvider.php'))
+if (!existsSync(resolve(root, 'Tools/manifest.json')) && (isTemplate || !hasModernToolProvider)) {
+  requireFile('Tools/manifest.json')
+}
+const toolsManifest = existsSync(resolve(root, 'Tools/manifest.json'))
+  ? readJson('Tools/manifest.json')
+  : { schemaVersion: 'beply.facturascripts-plugin-tools.v1', plugin: { name: ini.name }, executionPolicy: { humanReviewRequired: true }, tools: [], toolPacks: [], runtimeTools: [] }
 if (toolsManifest.schemaVersion !== 'beply.facturascripts-plugin-tools.v1') {
   fail('Tools/manifest.json schemaVersion is invalid')
 }

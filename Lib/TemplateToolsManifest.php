@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FacturaScripts\Plugins\BeplyPluginTemplate\Lib;
 
-final class TemplateToolsManifest
+class TemplateToolsManifest
 {
     /**
      * @return array<string, array<string, mixed>>

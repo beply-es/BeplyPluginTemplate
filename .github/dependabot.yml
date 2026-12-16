@@ -1,0 +1,17 @@
+# Actualización programada de dependencias (BEP-4359). La plantilla la crea si falta;
+# scripts/template/apply_hygiene.py añade composer, npm y docker según lo que use el plugin. Una mayor que se queda atrás lleva
+# su motivo en .beply/dependencies.json (reason).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    labels: [dependencias]
+  - package-ecosystem: npm
+    directory: /tests
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    labels: [dependencias]

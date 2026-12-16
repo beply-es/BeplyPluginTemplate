@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FacturaScripts\Plugins\BeplyPluginTemplate\Lib;
 
-final class TemplateToolExecutor
+class TemplateToolExecutor
 {
     /**
      * @param array<string, mixed> $arguments

@@ -1,0 +1,5 @@
+{
+  "schema": 1,
+  "description": "Librerías de terceros del plugin que no gestiona un lockfile (vendorizadas, imágenes, binarios). Cada una con versión exacta, origen y, si se queda una mayor atrás o es de desarrollo, el motivo (BEP-4359).",
+  "dependencies": []
+}
