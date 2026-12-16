@@ -5,7 +5,7 @@
 > Cada fila tiene un responsable con nombre. Las filas no se borran: se marcan como pagadas.
 
 <!-- Cabecera generada por scripts/ci/plugin_hygiene.py deuda --fix; no editar a mano. -->
-**Pendientes: 1** · Vencidas: 0 · Calculado para la versión 1.5
+**Pendientes: 1** · Vencidas: 0 · Calculado para la versión 1.6
 
 | ID | Qué falta | Regla o fase | Consecuencia mientras falte | Decidió saltárselo | Fecha y versión | Motivo | Plazo | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

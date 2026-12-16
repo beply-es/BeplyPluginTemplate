@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v1.6 - 2026-12-16
+
+- CI común de tests y calidad de plugins (`reusable-plugin-quality.yml`, `reusable-plugin-e2e.yml`, `reusable-plugin-coexistence.yml`, `common-ci-selftest.yml`, aplicación con `scripts/template/apply_common_ci.py`): matriz obligatoria de 3 cores `v2025.71`, `v2026.72` y `v2026.8` (BEP-4357); E2E real sobre FacturaScripts con gate de inventario y resultados (BEP-4781); suelo de cobertura con `pcov` que solo puede subir (BEP-4786); detección de tests que solo leen código fuente sin contar como cobertura (BEP-4783); prohibición de siembra sin motivo y exigencia de usuario restringido en dinero/permisos (BEP-4784); convivencia entre parejas de plugins (BEP-4782); control común de traducciones en las 6 lenguas (BEP-4639).
 
 - Higiene común en CI (workflow `Hygiene`, `scripts/ci/plugin_hygiene.py`, aplicación con `scripts/template/apply_hygiene.py`): cabecera de `DEUDA.md` calculada con vencidas por versión/fecha y filas con persona y plazo comprobable (BEP-4356); ficheros que no son código, tamaño, nombres de cliente desde el secreto `BEPLY_CLIENT_DENYLIST` y `export-ignore` (BEP-4358); dependencias fijadas, `.beply/dependencies.json` con motivo para versiones de desarrollo o mayores atrasadas y `dependabot.yml` (BEP-4359); sin `final` en `Lib/` y test `DinamicProxyContractTest` (BEP-4374); restos del canal de tools antiguo donde ya hay `BeplyToolProvider` (BEP-4389); `facturascripts.ini`, `CHANGELOG.md` y tag coincidentes, un solo decimal porque FacturaScripts lee 14.10 como 14.1 (BEP-4390).
 
