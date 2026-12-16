@@ -1,0 +1,76 @@
+name: Beply CI dependencies
+description: >-
+  Clona en facturascripts/Plugins/<folder> los plugins de .beply/ci-dependencies.json (o los socios
+  de convivencia) con su deploy key de solo lectura. Recibe hasta 4 entradas ya validadas por
+  read-ci-dependencies.mjs y la clave de cada una; un secreto declarado que falta es rojo con su nombre.
+inputs:
+  deps:
+    description: JSON [{repository, ref, folder, sshKeySecret}] (máximo 4)
+    required: true
+  key1:
+    required: false
+    default: ''
+  key2:
+    required: false
+    default: ''
+  key3:
+    required: false
+    default: ''
+  key4:
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Check dependency keys
+      shell: bash
+      env:
+        DEPS: ${{ inputs.deps }}
+        K1: ${{ inputs.key1 != '' }}
+        K2: ${{ inputs.key2 != '' }}
+        K3: ${{ inputs.key3 != '' }}
+        K4: ${{ inputs.key4 != '' }}
+      run: |
+        python3 - <<'PY'
+        import json, os, sys
+        deps = json.loads(os.environ["DEPS"] or "[]")
+        if len(deps) > 4:
+            print("::error::Como mucho 4 plugins por job"); sys.exit(1)
+        missing = [d["sshKeySecret"] for i, d in enumerate(deps) if os.environ[f"K{i + 1}"] != "true"]
+        for name in missing:
+            print(f"::error::Falta el secreto {name} (deploy key de solo lectura).")
+        sys.exit(1 if missing else 0)
+        PY
+
+    - if: fromJSON(inputs.deps)[0] != null
+      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      with:
+        repository: ${{ fromJSON(inputs.deps)[0].repository }}
+        ref: ${{ fromJSON(inputs.deps)[0].ref }}
+        ssh-key: ${{ inputs.key1 }}
+        path: facturascripts/Plugins/${{ fromJSON(inputs.deps)[0].folder }}
+        persist-credentials: false
+    - if: fromJSON(inputs.deps)[1] != null
+      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      with:
+        repository: ${{ fromJSON(inputs.deps)[1].repository }}
+        ref: ${{ fromJSON(inputs.deps)[1].ref }}
+        ssh-key: ${{ inputs.key2 }}
+        path: facturascripts/Plugins/${{ fromJSON(inputs.deps)[1].folder }}
+        persist-credentials: false
+    - if: fromJSON(inputs.deps)[2] != null
+      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      with:
+        repository: ${{ fromJSON(inputs.deps)[2].repository }}
+        ref: ${{ fromJSON(inputs.deps)[2].ref }}
+        ssh-key: ${{ inputs.key3 }}
+        path: facturascripts/Plugins/${{ fromJSON(inputs.deps)[2].folder }}
+        persist-credentials: false
+    - if: fromJSON(inputs.deps)[3] != null
+      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      with:
+        repository: ${{ fromJSON(inputs.deps)[3].repository }}
+        ref: ${{ fromJSON(inputs.deps)[3].ref }}
+        ssh-key: ${{ inputs.key4 }}
+        path: facturascripts/Plugins/${{ fromJSON(inputs.deps)[3].folder }}
+        persist-credentials: false
