@@ -55,7 +55,7 @@ jobs:
 
     steps:
       - name: Checkout Plugin
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -174,7 +174,7 @@ jobs:
 
     steps:
       - name: Checkout Plugin
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           persist-credentials: false
 
@@ -202,7 +202,7 @@ jobs:
 
     steps:
       - name: Checkout Plugin
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           persist-credentials: false
 
@@ -246,7 +246,7 @@ jobs:
 
     steps:
       - name: Checkout FacturaScripts
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: NeoRazorX/facturascripts
           ref: ${{ matrix.facturascripts-ref }}
@@ -254,7 +254,7 @@ jobs:
           persist-credentials: false
 
       - name: Checkout Plugin
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           path: facturascripts/Plugins/${{ env.PLUGIN_FOLDER }}
           persist-credentials: false
@@ -287,7 +287,7 @@ jobs:
       # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
       - name: Checkout CI dependency 1
         if: needs.quality_contract.outputs.dep1_repository != ''
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: ${{ needs.quality_contract.outputs.dep1_repository }}
           ref: ${{ needs.quality_contract.outputs.dep1_ref }}
@@ -298,7 +298,7 @@ jobs:
       # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
       - name: Checkout CI dependency 2
         if: needs.quality_contract.outputs.dep2_repository != ''
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: ${{ needs.quality_contract.outputs.dep2_repository }}
           ref: ${{ needs.quality_contract.outputs.dep2_ref }}
@@ -309,7 +309,7 @@ jobs:
       # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
       - name: Checkout CI dependency 3
         if: needs.quality_contract.outputs.dep3_repository != ''
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: ${{ needs.quality_contract.outputs.dep3_repository }}
           ref: ${{ needs.quality_contract.outputs.dep3_ref }}
@@ -320,7 +320,7 @@ jobs:
       # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
       - name: Checkout CI dependency 4
         if: needs.quality_contract.outputs.dep4_repository != ''
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: ${{ needs.quality_contract.outputs.dep4_repository }}
           ref: ${{ needs.quality_contract.outputs.dep4_ref }}
@@ -456,7 +456,7 @@ jobs:
 
     steps:
       - name: Checkout FacturaScripts
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: NeoRazorX/facturascripts
           ref: ${{ matrix.facturascripts-ref }}
@@ -464,7 +464,7 @@ jobs:
           persist-credentials: false
 
       - name: Checkout Plugin
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           path: facturascripts/Plugins/${{ env.PLUGIN_FOLDER }}
           persist-credentials: false
@@ -497,7 +497,7 @@ jobs:
       # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
       - name: Checkout CI dependency 1
         if: needs.quality_contract.outputs.dep1_repository != ''
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: ${{ needs.quality_contract.outputs.dep1_repository }}
           ref: ${{ needs.quality_contract.outputs.dep1_ref }}
@@ -508,7 +508,7 @@ jobs:
       # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
       - name: Checkout CI dependency 2
         if: needs.quality_contract.outputs.dep2_repository != ''
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: ${{ needs.quality_contract.outputs.dep2_repository }}
           ref: ${{ needs.quality_contract.outputs.dep2_ref }}
@@ -519,7 +519,7 @@ jobs:
       # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
       - name: Checkout CI dependency 3
         if: needs.quality_contract.outputs.dep3_repository != ''
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: ${{ needs.quality_contract.outputs.dep3_repository }}
           ref: ${{ needs.quality_contract.outputs.dep3_ref }}
@@ -530,7 +530,7 @@ jobs:
       # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
       - name: Checkout CI dependency 4
         if: needs.quality_contract.outputs.dep4_repository != ''
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: ${{ needs.quality_contract.outputs.dep4_repository }}
           ref: ${{ needs.quality_contract.outputs.dep4_ref }}
@@ -649,7 +649,7 @@ jobs:
 
     steps:
       - name: Checkout FacturaScripts
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: NeoRazorX/facturascripts
           ref: ${{ matrix.facturascripts-ref }}
@@ -657,7 +657,7 @@ jobs:
           persist-credentials: false
 
       - name: Checkout Plugin
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           path: facturascripts/Plugins/${{ env.PLUGIN_FOLDER }}
           persist-credentials: false
@@ -690,7 +690,7 @@ jobs:
       # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
       - name: Checkout CI dependency 1
         if: needs.quality_contract.outputs.dep1_repository != ''
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: ${{ needs.quality_contract.outputs.dep1_repository }}
           ref: ${{ needs.quality_contract.outputs.dep1_ref }}
@@ -701,7 +701,7 @@ jobs:
       # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
       - name: Checkout CI dependency 2
         if: needs.quality_contract.outputs.dep2_repository != ''
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: ${{ needs.quality_contract.outputs.dep2_repository }}
           ref: ${{ needs.quality_contract.outputs.dep2_ref }}
@@ -712,7 +712,7 @@ jobs:
       # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
       - name: Checkout CI dependency 3
         if: needs.quality_contract.outputs.dep3_repository != ''
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: ${{ needs.quality_contract.outputs.dep3_repository }}
           ref: ${{ needs.quality_contract.outputs.dep3_ref }}
@@ -723,7 +723,7 @@ jobs:
       # Plugin de beply-es declarado en .beply/ci-dependencies.json; sin lista, se salta.
       - name: Checkout CI dependency 4
         if: needs.quality_contract.outputs.dep4_repository != ''
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: ${{ needs.quality_contract.outputs.dep4_repository }}
           ref: ${{ needs.quality_contract.outputs.dep4_ref }}
