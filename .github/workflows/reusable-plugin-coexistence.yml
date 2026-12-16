@@ -1,0 +1,180 @@
+name: Reusable Plugin Coexistence
+
+# Convivencia entre plugins que tocan lo mismo (BEP-4782). Por cada socio declarado en
+# .beply/coexistence.json del plugin (máximo 4, fijado por SHA y con su deploy key de lectura):
+#   1. escaneo estático (coexistence_scan.py): controladores, modelos, tablas y vistas que uno
+#      pisaría al otro; los solapamientos aceptados necesitan «resolution» escrita;
+#   2. FacturaScripts real (core de PROD) con LOS DOS plugins activos y las suites runtime de
+#      ambos (phpunit.runtime.xml.dist), sin contratos estáticos.
+# Sin socios declarados, el job lo dice y pasa: la lista de parejas conflictivas la mantiene
+# cada plugin (las de la auditoría E4 las añade apply_common_ci.py).
+
+on:
+  workflow_call:
+    inputs:
+      template_ref:
+        description: SHA de 40 hex de BeplyPluginTemplate (el mismo que el @ del uses)
+        required: true
+        type: string
+      plugin_folder:
+        description: Carpeta del plugin en Plugins/ (por defecto, el nombre del repo)
+        required: false
+        default: ''
+        type: string
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  TZ: Europe/Madrid
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Coexistence partners
+    timeout-minutes: 5
+    runs-on: ${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
+    outputs:
+      plugin_folder: ${{ steps.prepare.outputs.plugin_folder }}
+      fs_default_ref: ${{ steps.prepare.outputs.fs_default_ref }}
+      fs_default_php: ${{ steps.prepare.outputs.fs_default_php }}
+      partners: ${{ steps.prepare.outputs.partners }}
+      partner_count: ${{ steps.prepare.outputs.partner_count }}
+      deps: ${{ steps.prepare.outputs.deps }}
+      dependency_folders: ${{ steps.prepare.outputs.dependency_folders }}
+      plugin_folders: ${{ steps.prepare.outputs.plugin_folders }}
+      dep1_secret: ${{ steps.prepare.outputs.dep1_secret }}
+      dep2_secret: ${{ steps.prepare.outputs.dep2_secret }}
+      dep3_secret: ${{ steps.prepare.outputs.dep3_secret }}
+      dep4_secret: ${{ steps.prepare.outputs.dep4_secret }}
+    steps:
+      - name: Checkout Plugin
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
+
+      - name: Checkout BeplyPluginTemplate scripts
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: beply-es/BeplyPluginTemplate
+          ref: ${{ inputs.template_ref }}
+          path: .beply-template
+          persist-credentials: false
+
+      - name: Read partners
+        id: prepare
+        env:
+          PLUGIN_FOLDER: ${{ inputs.plugin_folder || github.event.repository.name }}
+          TEMPLATE_REF: ${{ inputs.template_ref }}
+        run: |
+          set -euo pipefail
+          python3 -B .beply-template/scripts/ci/common_ci_prepare.py \
+            --root . --plugin-folder "${PLUGIN_FOLDER}" --template-ref "${TEMPLATE_REF}"
+          if [ ! -f .beply/coexistence.json ]; then
+            echo "::notice::Sin .beply/coexistence.json: este plugin no declara socios de convivencia."
+          fi
+
+  coexistence:
+    name: Coexistence with ${{ matrix.partner.folder }}
+    needs: prepare
+    if: needs.prepare.outputs.partner_count != '0'
+    timeout-minutes: 30
+    runs-on: ${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        partner: ${{ fromJSON(needs.prepare.outputs.partners) }}
+    env:
+      PLUGIN_FOLDER: ${{ needs.prepare.outputs.plugin_folder }}
+      PARTNER_FOLDER: ${{ matrix.partner.folder }}
+    steps:
+      - name: Checkout FacturaScripts (core de PROD)
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: NeoRazorX/facturascripts
+          ref: ${{ needs.prepare.outputs.fs_default_ref }}
+          path: facturascripts
+          persist-credentials: false
+
+      - name: Checkout Plugin
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          path: facturascripts/Plugins/${{ needs.prepare.outputs.plugin_folder }}
+          persist-credentials: false
+
+      - name: Check partner key
+        env:
+          SECRET_NAME: ${{ matrix.partner.sshKeySecret }}
+          KEY_SET: ${{ secrets[matrix.partner.sshKeySecret] != '' }}
+        run: |
+          if [ "${KEY_SET}" != "true" ]; then
+            echo "::error::Falta el secreto ${SECRET_NAME} (deploy key de solo lectura del socio)."
+            exit 1
+          fi
+
+      - name: Checkout partner plugin
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: ${{ matrix.partner.repository }}
+          ref: ${{ matrix.partner.ref }}
+          ssh-key: ${{ secrets[matrix.partner.sshKeySecret] }}
+          path: facturascripts/Plugins/${{ matrix.partner.folder }}
+          persist-credentials: false
+
+      - name: Checkout BeplyPluginTemplate scripts
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: beply-es/BeplyPluginTemplate
+          ref: ${{ inputs.template_ref }}
+          path: .beply-template
+          persist-credentials: false
+
+      - name: Static coexistence scan
+        run: |
+          python3 -B .beply-template/scripts/ci/coexistence_scan.py \
+            --a "facturascripts/Plugins/${PLUGIN_FOLDER}" --b "facturascripts/Plugins/${PARTNER_FOLDER}"
+
+      - name: Checkout CI dependencies
+        uses: ./.beply-template/.github/actions/ci-dependencies
+        with:
+          deps: ${{ needs.prepare.outputs.deps }}
+          key1: ${{ secrets[needs.prepare.outputs.dep1_secret] }}
+          key2: ${{ secrets[needs.prepare.outputs.dep2_secret] }}
+          key3: ${{ secrets[needs.prepare.outputs.dep3_secret] }}
+          key4: ${{ secrets[needs.prepare.outputs.dep4_secret] }}
+
+      - name: FacturaScripts runtime with both plugins active
+        uses: ./.beply-template/.github/actions/fs-runtime
+        with:
+          php-version: ${{ needs.prepare.outputs.fs_default_php }}
+          plugin-folders: ${{ needs.prepare.outputs.plugin_folders }},${{ matrix.partner.folder }}
+          dependency-folders: ${{ needs.prepare.outputs.dependency_folders }}
+
+      - name: Runtime suites of both plugins
+        working-directory: facturascripts
+        run: |
+          set -euo pipefail
+          ran=0
+          for folder in "${PLUGIN_FOLDER}" "${PARTNER_FOLDER}"; do
+            config="Plugins/${folder}/phpunit.runtime.xml.dist"
+            if [ ! -f "${config}" ]; then
+              echo "::error::COEX20 ${folder} no tiene phpunit.runtime.xml.dist: sin sus tests no hay prueba de convivencia"
+              exit 1
+            fi
+            echo "::group::Runtime ${folder} (con ${PLUGIN_FOLDER} y ${PARTNER_FOLDER} activos)"
+            php -d memory_limit=768M vendor/bin/phpunit -c "${config}" --exclude-group static-contract
+            echo "::endgroup::"
+            ran=$((ran + 1))
+          done
+          echo "Convivencia: ${ran} suites runtime en verde con los dos plugins activos"
+
+      - name: Stop local PostgreSQL
+        if: always()
+        run: |
+          if [ -n "${PGDATA_DIR:-}" ] && [ -f "${PGDATA_DIR}/postmaster.pid" ]; then
+            if [ "${PG_RUN_AS_POSTGRES:-0}" = "1" ]; then
+              runuser -u postgres -- env PATH="${PATH}" pg_ctl -D "${PGDATA_DIR}" -m fast stop
+            else
+              pg_ctl -D "${PGDATA_DIR}" -m fast stop
+            fi
+          fi

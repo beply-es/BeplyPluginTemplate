@@ -6,7 +6,7 @@ namespace FacturaScripts\Plugins\BeplyPluginTemplate\Lib;
 
 use FacturaScripts\Plugins\BeplyAgents\Lib\Contracts\BeplyAgentToolProviderInterface;
 
-final class BeplyAgentToolProvider implements BeplyAgentToolProviderInterface
+class BeplyAgentToolProvider implements BeplyAgentToolProviderInterface
 {
     public static function pluginName(): string
     {

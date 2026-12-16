@@ -536,9 +536,9 @@ class ConsumerExpectedJobsContractTests(unittest.TestCase):
         )
         self.assertEqual(result["optional_jobs"], ["PHP 8.4 Compatibility"])
         self.assertIn("Quality Contract", result["expected_jobs"])
-        self.assertIn("Lint FS v2026.3", result["expected_jobs"])
-        self.assertIn("Unit FS v2026.2 PHP 8.2", result["expected_jobs"])
-        self.assertIn("E2E FS v2026.3", result["expected_jobs"])
+        self.assertIn("Lint FS v2025.71", result["expected_jobs"])
+        self.assertIn("Unit FS v2026.8 PHP 8.2", result["expected_jobs"])
+        self.assertIn("E2E FS v2026.72", result["expected_jobs"])
 
     def test_consumer_contract_matches_marketplace_tests_and_rejects_drift(self) -> None:
         consumer_tests = textwrap.dedent("""\

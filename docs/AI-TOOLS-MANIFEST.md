@@ -1,5 +1,10 @@
 # Manifiesto de tools IA
 
+> **Contrato vigente: `beply.tools/v1` en `Lib/BeplyToolProvider.php`** (skill `beply-dev-fs`, `08-tools-ia.md`).
+> Lo que sigue describe el canal antiguo de `BeplyAgents` (`BeplyAgentToolProvider` + `Tools/manifest.json`), que se
+> mantiene solo en plugins que aún no han migrado. Donde ya existe `BeplyToolProvider`, sus restos se borran con
+> `python3 scripts/ci/plugin_hygiene.py legacy-tools --fix` y el workflow `Hygiene` impide que vuelvan (BEP-4389).
+
 Los plugins pueden ampliar las capacidades del chat/agente de FacturaScripts declarando tools propias. El objetivo es que un servicio con 20 plugins instalados pueda agregar todos los manifiestos y entregar a la IA un contrato exacto de lo que puede hacer.
 
 ## Estructura

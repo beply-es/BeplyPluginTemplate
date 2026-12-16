@@ -237,6 +237,12 @@ jobs:
             echo "version=${VERSION}"
           } >> "${GITHUB_OUTPUT}"
 
+      - name: Check facturascripts.ini, CHANGELOG and tag agree
+        if: github.event_name == 'push'
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: python3 contract/scripts/ci/plugin_hygiene.py version --root plugin --release-tag "${RELEASE_TAG}"
+
       - name: Resolve immutable release asset state
         id: release
         env:
@@ -520,6 +526,8 @@ jobs:
           # because the version is immutable. The plugin is known only when the
           # DEV catalog holds its previous released version; anything else that
           # is not an exact "not found" is an unreadable catalog, never "new".
+          # Ownership lookup: no releaseTrack without sourceReleaseTag+sourceBranch,
+          # or the backend answers 400 and no version ever reaches DEV (BEP-4785).
           NEW_PLUGIN="::error::plugin nuevo: el alta va por la ingesta canónica de k3s, dev/prod-plugin-artifact-ingest.yml"
           RELEASES_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100")"
           PREVIOUS_TAG="$(jq -r --arg current "${GITHUB_REF_NAME}" \
@@ -537,7 +545,6 @@ jobs:
             --data-urlencode "sourceRepoFullName=${GITHUB_REPOSITORY}" \
             --data-urlencode "pluginSlug=${PLUGIN_SLUG}" \
             --data-urlencode "version=${PREVIOUS_VERSION}" \
-            --data-urlencode "releaseTrack=${RELEASE_TRACK}" \
             "${BEPLY_API_URL}/api/v1/plugins/release-witness")"
           case "${HTTP_CODE}" in
             200)

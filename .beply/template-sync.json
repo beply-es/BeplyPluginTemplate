@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "template": "beply-es/BeplyPluginTemplate",
-  "defaultRef": "v1.5",
+  "defaultRef": "v1.6",
   "overwrite": [
     "AGENTS.md",
     ".github/ci/runtime-bootstrap.php",
@@ -45,7 +45,13 @@
     "scripts/ci/validate-release-model.mjs",
     "scripts/ci/validate-template-contract.mjs",
     "scripts/docs/sync-docs.mjs",
-    "scripts/template/sync-template.mjs"
+    "scripts/template/sync-template.mjs",
+    ".github/workflows/hygiene.yml",
+    "scripts/ci/plugin_hygiene.py",
+    "scripts/ci/test_plugin_hygiene.py",
+    "scripts/ci/check_release_fails_closed.py",
+    "scripts/ci/test_check_release_fails_closed.py",
+    "scripts/template/apply_hygiene.py"
   ],
   "createIfMissing": [
     ".github/workflows/release.yml",
@@ -59,7 +65,9 @@
     "docs/legal-cleanroom/05_especificacion_funcional/README.md",
     "docs/legal-cleanroom/08_revision_no_copia/checklist_no_copia.md",
     "docs/reference/BeplyCRM-tools-draft.md",
-    "docs/reference/DOCUMENTATION-SYSTEM-RESEARCH.md"
+    "docs/reference/DOCUMENTATION-SYSTEM-RESEARCH.md",
+    ".github/dependabot.yml",
+    ".beply/dependencies.json"
   ],
   "neverOverwrite": [
     "Controller/",
@@ -81,6 +89,7 @@
     "docs/testing/ui-coverage-matrix.json",
     "tests/e2e/",
     "Test/",
-    "tests/"
+    "tests/",
+    ".beply/hygiene.json"
   ]
 }

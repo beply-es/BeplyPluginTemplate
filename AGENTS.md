@@ -23,7 +23,8 @@ Si el plugin es una reimplementacion visual de otro modulo, leer tambien `docs/R
 - Toda pantalla debe tener matriz de cobertura en `docs/testing/ui-coverage-matrix.json`. Si hay 50 botones visibles, los 50 deben estar cubiertos.
 - Si el cambio modifica una ficha/listado/flujo de usuario, actualizar `docs/user/`, `docs/docs-sync/impact-map.json` y las referencias a documentacion base.
 - Las vistas Twig deben extender el core o anadir deltas. No copiar plantillas completas del core salvo excepcion documentada.
-- Las tools de IA se declaran en `Tools/manifest.json` y se exponen por `Lib/BeplyAgentToolProvider.php`.
+- Las tools de IA siguen el contrato `beply.tools/v1` en `Lib/BeplyToolProvider.php` (skill `beply-dev-fs`, `08-tools-ia.md`). El canal antiguo (`Lib/BeplyAgentToolProvider.php`, `Tools/manifest.json` vacío y su ejecutor) está retirado: no se crea en plugins nuevos y `python3 scripts/ci/plugin_hygiene.py legacy-tools --fix` lo borra donde ya hay `BeplyToolProvider` (BEP-4389).
+- Higiene común en CI (`.github/workflows/hygiene.yml`, `scripts/ci/plugin_hygiene.py`): cabecera de `DEUDA.md` calculada y filas con persona y plazo, sin ficheros que no son código ni nombres de cliente, dependencias fijadas en `.beply/dependencies.json`, sin `final` en `Lib/`, y `facturascripts.ini`, `CHANGELOG.md` y tag coincidentes (un solo decimal: FacturaScripts lee 14.10 como 14.1). Las excepciones llevan motivo en `.beply/hygiene.json`.
 - Las mutaciones de IA empiezan en `review_required`. Cualquier accion peligrosa debe bloquear ejecucion autonoma.
 - No pegar secretos en docs, tests, fixtures ni logs.
 - Si sincronizas desde una version nueva de la plantilla, usa `scripts/template/sync-template.mjs`; no copies producto ni docs reales a mano.

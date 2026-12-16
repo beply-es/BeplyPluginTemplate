@@ -1,0 +1,11 @@
+# Fuera de la release (BEP-4358): no van en git archive ni en el ZIP del plugin
+/.github export-ignore
+/docs export-ignore
+/Test export-ignore
+/Tests export-ignore
+/tests export-ignore
+/scripts export-ignore
+/landing export-ignore
+/AGENTS.md export-ignore
+/CLAUDE.md export-ignore
+/DEUDA.md export-ignore

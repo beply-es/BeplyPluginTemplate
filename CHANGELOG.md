@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## v1.6 - 2026-12-16
+
+- CI común de tests y calidad de plugins (`reusable-plugin-quality.yml`, `reusable-plugin-e2e.yml`, `reusable-plugin-coexistence.yml`, `common-ci-selftest.yml`, aplicación con `scripts/template/apply_common_ci.py`): matriz obligatoria de 3 cores `v2025.71`, `v2026.72` y `v2026.8` (BEP-4357); E2E real sobre FacturaScripts con gate de inventario y resultados (BEP-4781); suelo de cobertura con `pcov` que solo puede subir (BEP-4786); detección de tests que solo leen código fuente sin contar como cobertura (BEP-4783); prohibición de siembra sin motivo y exigencia de usuario restringido en dinero/permisos (BEP-4784); convivencia entre parejas de plugins (BEP-4782); control común de traducciones en las 6 lenguas (BEP-4639).
+
+- Higiene común en CI (workflow `Hygiene`, `scripts/ci/plugin_hygiene.py`, aplicación con `scripts/template/apply_hygiene.py`): cabecera de `DEUDA.md` calculada con vencidas por versión/fecha y filas con persona y plazo comprobable (BEP-4356); ficheros que no son código, tamaño, nombres de cliente desde el secreto `BEPLY_CLIENT_DENYLIST` y `export-ignore` (BEP-4358); dependencias fijadas, `.beply/dependencies.json` con motivo para versiones de desarrollo o mayores atrasadas y `dependabot.yml` (BEP-4359); sin `final` en `Lib/` y test `DinamicProxyContractTest` (BEP-4374); restos del canal de tools antiguo donde ya hay `BeplyToolProvider` (BEP-4389); `facturascripts.ini`, `CHANGELOG.md` y tag coincidentes, un solo decimal porque FacturaScripts lee 14.10 como 14.1 (BEP-4390).
+
+- La release común falla si no publica (BEP-4785): la lectura de identidad del catálogo DEV ya no manda `releaseTrack` sin `sourceReleaseTag`/`sourceBranch` (el backend respondía 400 y ninguna versión llegaba a DEV, p. ej. BeplyCitas 2.53-2.55); el candidato comprueba ini, CHANGELOG y tag antes de publicar, y `scripts/ci/check_release_fails_closed.py` impide `exit 0` cuando falta un secreto en workflows de release propios.
 
 - El ZIP del plugin ya no lleva `DEUDA.md` (en cualquier carpeta) ni la carpeta raíz `landing/`: siguen en Git por contrato de la skill de plugins, pero contienen deuda con responsables y precios, y no son del cliente. Nombre exacto y sensible a mayúsculas (`deuda.md`, `DEUDA.md.bak`, `Landing/` o `landing2/` sí entran); `landing` solo en la raíz. Afecta a cada plugin cuando suba su `contract_sha` (TAREA-812, BricoDepotIntegration 1.1).
 

@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
 const root = resolve(import.meta.dirname, '../..')
-const template = { defaultRef: 'v2026.3', supported: [{ ref: 'v2026.3', required: true }, { ref: 'v2026.2', required: true }] }
+const template = { defaultRef: 'v2025.71', supported: [{ ref: 'v2025.71', required: true }, { ref: 'v2026.72', required: true }, { ref: 'v2026.8', required: true }] }
 const other = { defaultRef: 'v2026.65', supported: [{ ref: 'v2025.71', required: true }, { ref: 'v2026.65', required: true }] }
 function populate(dir) {
   const files = [
@@ -32,7 +32,7 @@ function populate(dir) {
   }
   const data = (path, value) => put(path, JSON.stringify(value))
   put('facturascripts.ini', 'name = BeplyPluginTemplate\nversion = 1.5\nmin_php = 8.2\n')
-  data('.beply/facturascripts-matrix.json', { defaultRef: 'v2026.3', supported: [{ ref: 'v2026.3', required: true }, { ref: 'v2026.2', required: true }] })
+  data('.beply/facturascripts-matrix.json', { defaultRef: 'v2025.71', supported: [{ ref: 'v2025.71', required: true }, { ref: 'v2026.72', required: true }, { ref: 'v2026.8', required: true }] })
   data('.beply/template-lock.json', { template: 'beply-es/BeplyPluginTemplate', version: '1.5', ref: 'v1.5' })
   data('.beply/template-sync.json', { defaultRef: 'v1.5', overwrite: ['.github/workflows/reusable-immutable-plugin-candidate.yml', '.github/workflows/reusable-promote-immutable-plugin-candidate.yml'], createIfMissing: ['.github/workflows/release.yml', '.github/workflows/promote-prod.yml'], neverOverwrite: ['Init.php', 'Tools/manifest.json', 'docs/user/', 'docs/docs-sync/impact-map.json', 'docs/testing/ui-coverage-matrix.json'] })
   data('Tools/manifest.json', { schemaVersion: 'beply.facturascripts-plugin-tools.v1', plugin: { name: 'BeplyPluginTemplate' }, executionPolicy: { humanReviewRequired: true }, tools: [], toolPacks: [], runtimeTools: [] })
@@ -138,8 +138,8 @@ function contractCase(name, matrix, message, asDemo = true, missingReader = fals
   }, true))
 }
 const required = (ref) => ({ ref, required: true })
-contractCase('C1-a plantilla exige v2026.2', { defaultRef: 'v2026.3', supported: [required('v2026.3'), { ref: 'v2026.2', required: false }] }, 'FacturaScripts matrix must require v2026.2', false)
-contractCase('C1-b plantilla exige default v2026.3', { ...template, defaultRef: 'v2026.2' }, 'FacturaScripts defaultRef must be v2026.3 until the matrix is intentionally updated', false)
+contractCase('C1-a plantilla exige v2026.8', { defaultRef: 'v2025.71', supported: [required('v2025.71'), required('v2026.72'), { ref: 'v2026.8', required: false }] }, 'FacturaScripts matrix must require v2026.8', false)
+contractCase('C1-b plantilla exige default v2025.71', { ...template, defaultRef: 'v2026.72' }, 'FacturaScripts defaultRef must be v2025.71 (core de PROD de Beply) until the matrix is intentionally updated', false)
 contractCase('C1-c patrón de ref', { defaultRef: 'main', supported: [required('main')] }, 'FacturaScripts required refs must use vYYYY.N format')
 contractCase('C1-d duplicados', { defaultRef: 'v2025.71', supported: [required('v2025.71'), required('v2025.71')] }, 'FacturaScripts required refs must be unique')
 contractCase('C1-e default opcional', { defaultRef: 'v2026.65', supported: [required('v2025.71'), { ref: 'v2026.65', required: false }] }, 'FacturaScripts defaultRef must be required')

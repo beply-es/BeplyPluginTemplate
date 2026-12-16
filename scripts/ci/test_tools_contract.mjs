@@ -30,7 +30,7 @@ function populate(dir) {
   }
   const data = (path, value) => put(path, JSON.stringify(value))
   put('facturascripts.ini', 'name = BeplyPluginTemplate\nversion = 1.5\nmin_php = 8.2\n')
-  data('.beply/facturascripts-matrix.json', { defaultRef: 'v2026.3', supported: [{ ref: 'v2026.3', required: true }, { ref: 'v2026.2', required: true }] })
+  data('.beply/facturascripts-matrix.json', { defaultRef: 'v2025.71', supported: [{ ref: 'v2025.71', required: true }, { ref: 'v2026.72', required: true }, { ref: 'v2026.8', required: true }] })
   data('.beply/template-lock.json', { template: 'beply-es/BeplyPluginTemplate', version: '1.5', ref: 'v1.5' })
   data('.beply/template-sync.json', { defaultRef: 'v1.5', overwrite: ['.github/workflows/reusable-immutable-plugin-candidate.yml', '.github/workflows/reusable-promote-immutable-plugin-candidate.yml'], createIfMissing: ['.github/workflows/release.yml', '.github/workflows/promote-prod.yml'], neverOverwrite: ['Init.php', 'Tools/manifest.json', 'docs/user/', 'docs/docs-sync/impact-map.json', 'docs/testing/ui-coverage-matrix.json'] })
   data('Tools/manifest.json', { schemaVersion: 'beply.facturascripts-plugin-tools.v1', plugin: { name: 'BeplyPluginTemplate' }, executionPolicy: { humanReviewRequired: true }, tools: [], toolPacks: [], runtimeTools: [] })
@@ -153,4 +153,19 @@ test('C2: plantilla exige proveedor incluso sin tools', () => fixture((dir) => {
   const result = run(dir)
   assert.notEqual(result.status, 0)
   assert.match(result.stdout + result.stderr, /Lib\/BeplyAgentToolProvider\.php/)
+}))
+test('BEP-4389: plugin con BeplyToolProvider no necesita el manifiesto antiguo', () => fixture((dir) => {
+  demo(dir)
+  rmSync(join(dir, 'Tools/manifest.json'))
+  let result = run(dir)
+  assert.notEqual(result.status, 0)
+  assert.match(result.stdout + result.stderr, /Tools\/manifest\.json/)
+  writeFileSync(join(dir, 'Lib/BeplyToolProvider.php'), '<?php\n')
+  result = run(dir)
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+}))
+test('BEP-4389: la plantilla sigue exigiendo su manifiesto', () => fixture((dir) => {
+  writeFileSync(join(dir, 'Lib/BeplyToolProvider.php'), '<?php\n')
+  rmSync(join(dir, 'Tools/manifest.json'))
+  assert.notEqual(run(dir).status, 0)
 }))

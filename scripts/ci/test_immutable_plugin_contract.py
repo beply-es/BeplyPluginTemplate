@@ -997,9 +997,12 @@ esac
         self.assertEqual(len(self.witness_calls), 1)
         query = self.witness_calls[0]
         for fragment in ("Authorization: Bearer fixture-token", f"sourceRepoFullName={self.REPOSITORY}",
-                         f"pluginSlug={exact['pluginSlug']}", "version=0.9", "releaseTrack=main",
+                         f"pluginSlug={exact['pluginSlug']}", "version=0.9",
                          "https://dev.fixture.invalid/api/v1/plugins/release-witness"):
             self.assertIn(fragment, query)
+        # BEP-4785: la consulta de propiedad no lleva releaseTrack sin sourceReleaseTag
+        # y sourceBranch; el backend la rechaza con 400 («Ownership lookup must omit releaseTrack»).
+        self.assertNotIn("releaseTrack", query)
         self.assertNotIn("-X POST", query)
         self.assertEqual(len(calls), 2)
         self.assertIn("candidate_kind=plugin_version\n", output)
