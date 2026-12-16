@@ -20,7 +20,7 @@ jobs:
   hygiene:
     name: Plugin Hygiene
     timeout-minutes: 10
-    runs-on: ${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
+    runs-on: ${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
@@ -39,7 +39,13 @@ jobs:
         if: always()
         env:
           BEPLY_CLIENT_DENYLIST: ${{ secrets.BEPLY_CLIENT_DENYLIST }}
-        run: python3 scripts/ci/plugin_hygiene.py files --require-client-denylist
+          IS_PUBLIC_TEMPLATE: ${{ github.repository == 'beply-es/BeplyPluginTemplate' && '1' || '0' }}
+        run: |
+          if [ "$IS_PUBLIC_TEMPLATE" = "1" ]; then
+            python3 scripts/ci/plugin_hygiene.py files
+          else
+            python3 scripts/ci/plugin_hygiene.py files --require-client-denylist
+          fi
 
       - name: Pinned third-party dependencies (BEP-4359)
         if: always()

@@ -240,7 +240,7 @@ const ARC_ONLY_RUNNER = "${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-
 const TEMPLATE_TESTS_RUNNER = "${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}"
 const workflowsDir = resolve(root, '.github/workflows')
 for (const file of readdirSync(workflowsDir).filter((name) => /\.ya?ml$/.test(name)).sort()) {
-  const allowed = file === 'tests.yml' ? [TEMPLATE_TESTS_RUNNER] : [ARC_ONLY_RUNNER]
+  const allowed = ['tests.yml', 'hygiene.yml', 'common-ci-selftest.yml'].includes(file) ? [TEMPLATE_TESTS_RUNNER] : [ARC_ONLY_RUNNER]
   const lines = readFileSync(resolve(workflowsDir, file), 'utf8').split('\n')
   lines.forEach((line, index) => {
     const match = line.match(/^\s*runs-on:\s*(.*?)\s*$/)

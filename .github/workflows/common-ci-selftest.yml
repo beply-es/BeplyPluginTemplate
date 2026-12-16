@@ -22,7 +22,7 @@ jobs:
     name: Common CI scripts
     if: github.repository == 'beply-es/BeplyPluginTemplate'
     timeout-minutes: 10
-    runs-on: ${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
+    runs-on: ${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
@@ -37,7 +37,9 @@ jobs:
 
   quality:
     name: Quality (self)
-    if: github.repository == 'beply-es/BeplyPluginTemplate'
+    # Los workflows reutilizables son ARC-only y este repo es público (sin runners ARC);
+    # solo se dispara manualmente si alguna vez se conecta un runner privado.
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'beply-es/BeplyPluginTemplate'
     uses: ./.github/workflows/reusable-plugin-quality.yml
     with:
       template_ref: ${{ github.sha }}
