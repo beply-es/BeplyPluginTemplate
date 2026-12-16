@@ -101,8 +101,8 @@ if (requiredRefs.length === 0) fail('FacturaScripts matrix must require at least
 if (requiredRefs.some((ref) => typeof ref !== 'string' || !/^v\d{4}\.\d{1,3}$/.test(ref))) fail('FacturaScripts required refs must use vYYYY.N format')
 if (new Set(requiredRefs).size !== requiredRefs.length) fail('FacturaScripts required refs must be unique')
 if (!requiredRefs.includes(matrix.defaultRef)) fail('FacturaScripts defaultRef must be required')
-if (isTemplate && matrix.defaultRef !== 'v2026.3') {
-  fail('FacturaScripts defaultRef must be v2026.3 until the matrix is intentionally updated')
+if (isTemplate && matrix.defaultRef !== 'v2025.71') {
+  fail('FacturaScripts defaultRef must be v2025.71 (core de PROD de Beply) until the matrix is intentionally updated')
 }
 
 const templateLock = readJson('.beply/template-lock.json')
@@ -150,7 +150,8 @@ if (isTemplate) {
       fail(`template-sync must overwrite reusable workflow ${workflow}`)
     }
   }
-  for (const ref of ['v2026.3', 'v2026.2']) {
+  // Política común de cores (BEP-4357): PROD, última estable y 2026.8, todos obligatorios.
+  for (const ref of ['v2025.71', 'v2026.72', 'v2026.8']) {
     if (!requiredRefs.includes(ref)) {
       fail(`FacturaScripts matrix must require ${ref}`)
     }

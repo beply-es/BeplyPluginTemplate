@@ -1,0 +1,211 @@
+name: Reusable Plugin E2E
+
+# E2E común (BEP-4781): FacturaScripts real en cada core obligatorio de la política
+# (2025.71, 2026.72 y 2026.8, BEP-4357; leídos de .beply/facturascripts-matrix.json y validados
+# por facturascripts_matrix_policy.py) y todas las specs Playwright de tests/e2e del plugin.
+# Resultado obligatorio: ningún spec fuera de la config (inventario), ningún test fallido ni
+# saltado y al menos un test ejecutado (e2e_result_gate.py). Se llama por SHA desde
+# .github/workflows/beply-common-ci.yml del plugin (push, PR y cada noche).
+
+on:
+  workflow_call:
+    inputs:
+      template_ref:
+        description: SHA de 40 hex de BeplyPluginTemplate (el mismo que el @ del uses)
+        required: true
+        type: string
+      plugin_folder:
+        description: Carpeta del plugin en Plugins/ (por defecto, el nombre del repo)
+        required: false
+        default: ''
+        type: string
+      self_template:
+        description: Solo para la propia plantilla
+        required: false
+        default: false
+        type: boolean
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  TZ: Europe/Madrid
+  FS_E2E_TIMEZONE: Europe/Madrid
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: E2E core matrix
+    timeout-minutes: 5
+    runs-on: ${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
+    outputs:
+      plugin_folder: ${{ steps.prepare.outputs.plugin_folder }}
+      fs_matrix: ${{ steps.prepare.outputs.fs_matrix }}
+      deps: ${{ steps.prepare.outputs.deps }}
+      dependency_folders: ${{ steps.prepare.outputs.dependency_folders }}
+      plugin_folders: ${{ steps.prepare.outputs.plugin_folders }}
+      dep1_secret: ${{ steps.prepare.outputs.dep1_secret }}
+      dep2_secret: ${{ steps.prepare.outputs.dep2_secret }}
+      dep3_secret: ${{ steps.prepare.outputs.dep3_secret }}
+      dep4_secret: ${{ steps.prepare.outputs.dep4_secret }}
+    steps:
+      - name: Checkout Plugin
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
+
+      - name: Checkout BeplyPluginTemplate scripts
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: beply-es/BeplyPluginTemplate
+          ref: ${{ inputs.template_ref }}
+          path: .beply-template
+          persist-credentials: false
+
+      - name: Validate core matrix policy and CI inputs
+        id: prepare
+        env:
+          PLUGIN_FOLDER: ${{ inputs.plugin_folder || github.event.repository.name }}
+          TEMPLATE_REF: ${{ inputs.template_ref }}
+          SELF_TEMPLATE: ${{ inputs.self_template }}
+        run: |
+          set -euo pipefail
+          extra=()
+          if [ "${SELF_TEMPLATE}" = "true" ]; then extra+=(--self-template); fi
+          python3 -B .beply-template/scripts/ci/common_ci_prepare.py \
+            --root . --plugin-folder "${PLUGIN_FOLDER}" --template-ref "${TEMPLATE_REF}" "${extra[@]}"
+
+  e2e:
+    name: E2E FS ${{ matrix.fs.ref }}
+    needs: prepare
+    timeout-minutes: 40
+    runs-on: ${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        fs: ${{ fromJSON(needs.prepare.outputs.fs_matrix) }}
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
+      PLUGIN_FOLDER: ${{ needs.prepare.outputs.plugin_folder }}
+    steps:
+      - name: Checkout FacturaScripts
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: NeoRazorX/facturascripts
+          ref: ${{ matrix.fs.ref }}
+          path: facturascripts
+          persist-credentials: false
+
+      - name: Checkout Plugin
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          path: facturascripts/Plugins/${{ needs.prepare.outputs.plugin_folder }}
+          persist-credentials: false
+
+      - name: Checkout BeplyPluginTemplate scripts
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          repository: beply-es/BeplyPluginTemplate
+          ref: ${{ inputs.template_ref }}
+          path: .beply-template
+          persist-credentials: false
+
+      - name: Checkout CI dependencies
+        uses: ./.beply-template/.github/actions/ci-dependencies
+        with:
+          deps: ${{ needs.prepare.outputs.deps }}
+          key1: ${{ secrets[needs.prepare.outputs.dep1_secret] }}
+          key2: ${{ secrets[needs.prepare.outputs.dep2_secret] }}
+          key3: ${{ secrets[needs.prepare.outputs.dep3_secret] }}
+          key4: ${{ secrets[needs.prepare.outputs.dep4_secret] }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: FacturaScripts runtime
+        uses: ./.beply-template/.github/actions/fs-runtime
+        with:
+          php-version: ${{ matrix.fs.php }}
+          plugin-folders: ${{ needs.prepare.outputs.plugin_folders }}
+          dependency-folders: ${{ needs.prepare.outputs.dependency_folders }}
+          install-core-npm: 'true'
+
+      - name: Install Playwright
+        working-directory: facturascripts/Plugins/${{ needs.prepare.outputs.plugin_folder }}/tests
+        run: |
+          set -euo pipefail
+          if [ ! -f package.json ]; then
+            echo "::error::E2E10 Falta tests/package.json con @playwright/test: el E2E es obligatorio"
+            exit 1
+          fi
+          npm_config_cache="${RUNNER_TEMP}/npm-cache-pw" npm ci --no-fund --no-audit
+          npx playwright install --with-deps chromium || npx playwright install chromium
+
+      - name: Playwright inventory (todas las specs entran en la config)
+        working-directory: facturascripts/Plugins/${{ needs.prepare.outputs.plugin_folder }}/tests
+        run: |
+          set -euo pipefail
+          npx playwright test --list --reporter=json > "${RUNNER_TEMP}/pw-list.json"
+          python3 -B "${GITHUB_WORKSPACE}/.beply-template/scripts/ci/e2e_result_gate.py" inventory \
+            --root .. --list "${RUNNER_TEMP}/pw-list.json"
+
+      - name: Start PHP server
+        working-directory: facturascripts
+        # Mismo PHP que el runtime de tenant (JIT apagado, 256M): setup-php enciende el JIT y
+        # PHP en arm64 da segfault con él (TAREA-647.5).
+        run: |
+          (
+            php -d memory_limit=256M -d opcache.jit_buffer_size=0 -S 127.0.0.1:8765 index.php &
+            echo $! > "${RUNNER_TEMP}/php-server.pid"
+            status=0
+            wait $! || status=$?
+            echo "PHP server exited with status ${status}"
+          ) > "${RUNNER_TEMP}/php-server.log" 2>&1 &
+          for _ in $(seq 1 120); do
+            if curl -fsS http://127.0.0.1:8765/login >/dev/null; then exit 0; fi
+            sleep 0.25
+          done
+          echo "::error::FacturaScripts no arrancó a tiempo"
+          exit 1
+
+      - name: Run Playwright suite
+        id: playwright
+        working-directory: facturascripts/Plugins/${{ needs.prepare.outputs.plugin_folder }}/tests
+        env:
+          BASE_URL: http://127.0.0.1:8765
+          FS_VERSION: ${{ matrix.fs.ref }}
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/pw-report.json
+        run: npx playwright test --reporter=line,json
+
+      - name: E2E result gate (ejecutados, sin fallos ni saltados)
+        if: always() && steps.playwright.outcome != 'skipped'
+        working-directory: facturascripts/Plugins/${{ needs.prepare.outputs.plugin_folder }}
+        run: |
+          if [ ! -f "${RUNNER_TEMP}/pw-report.json" ]; then
+            echo "::error::E2E11 Playwright no dejó informe JSON"
+            exit 1
+          fi
+          python3 -B "${GITHUB_WORKSPACE}/.beply-template/scripts/ci/e2e_result_gate.py" result \
+            --root . --report "${RUNNER_TEMP}/pw-report.json" --list "${RUNNER_TEMP}/pw-list.json"
+
+      - name: Print PHP server diagnostics
+        if: failure()
+        run: |
+          if [ -f "${RUNNER_TEMP}/php-server.log" ]; then
+            grep -v -E '\] [0-9.:]+ (Accepted|Closing)$' "${RUNNER_TEMP}/php-server.log" | tail -n 100
+          fi
+
+      - name: Stop services
+        if: always()
+        run: |
+          if [ -f "${RUNNER_TEMP}/php-server.pid" ]; then kill "$(cat "${RUNNER_TEMP}/php-server.pid")" 2>/dev/null || true; fi
+          if [ -n "${PGDATA_DIR:-}" ] && [ -f "${PGDATA_DIR}/postmaster.pid" ]; then
+            if [ "${PG_RUN_AS_POSTGRES:-0}" = "1" ]; then
+              runuser -u postgres -- env PATH="${PATH}" pg_ctl -D "${PGDATA_DIR}" -m fast stop
+            else
+              pg_ctl -D "${PGDATA_DIR}" -m fast stop
+            fi
+          fi

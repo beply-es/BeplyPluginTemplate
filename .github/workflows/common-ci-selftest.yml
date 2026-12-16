@@ -1,0 +1,44 @@
+name: Common CI Self-test
+
+# Solo para BeplyPluginTemplate (no está en .beply/template-sync.json): prueba los scripts del CI
+# común (Ola 0) y que el workflow reutilizable de calidad arranca con la propia plantilla.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: common-ci-selftest-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scripts:
+    name: Common CI scripts
+    if: github.repository == 'beply-es/BeplyPluginTemplate'
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
+
+      - name: Unit tests of the common CI scripts
+        run: python3 -B -m unittest scripts/ci/test_common_ci.py -v
+
+      - name: Template core matrix policy
+        run: python3 -B scripts/ci/facturascripts_matrix_policy.py
+
+  quality:
+    name: Quality (self)
+    if: github.repository == 'beply-es/BeplyPluginTemplate'
+    uses: ./.github/workflows/reusable-plugin-quality.yml
+    with:
+      template_ref: ${{ github.sha }}
+      self_template: true

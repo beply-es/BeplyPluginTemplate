@@ -283,3 +283,36 @@ catalogo y de lectura de evidencia privada siguen siendo obligatorios y
 fail-closed. No se copia packaging, transporte, parsing de evidencia ni logica
 de promocion al repositorio consumidor. Las validaciones inevitables del
 producto permanecen en su adapter y su E2E.
+
+## CI común de todos los plugins (Ola 0, auditoría BEP-3988)
+
+Tres workflows reutilizables, llamados por SHA desde `.github/workflows/beply-common-ci.yml` del
+plugin (lo genera `scripts/template/apply_common_ci.py`; no se edita a mano). Corre en push a
+`main`, tags `v*`, PR y cada noche (`schedule`). Los scripts salen de la plantilla en el mismo SHA
+(`template_ref`); el job `prepare` falla si el `@` del `uses:` y `template_ref` no coinciden.
+
+| Workflow | Jobs | Tarjeta | Qué exige |
+| --- | --- | --- | --- |
+| `reusable-plugin-quality.yml` | `Core matrix policy` | BEP-4357 | v2025.71, v2026.72 y v2026.8 obligatorios en la matriz JSON y en cualquier matriz fija |
+| | `Translations` | BEP-4639 | `check_i18n.py`: 6 lenguas con paridad, claves inexistentes contra plugin + dependencias + core 2025.71, literales sin clave (XMLView, getPageData, addView/addFilter/addButton, Tools::log, Twig, JS), idiomas extra a medias; aviso de copias del castellano |
+| | `Tests quality` | BEP-4783, BEP-4784 | `check_tests_quality.py`: TST10-TST15 (ver `docs/TESTING.md`) |
+| | `Coverage floor` | BEP-4786 | PHPUnit unit + runtime con pcov en el core de PROD, sin `static-contract`; `coverage_floor.py` contra `.beply/coverage-floor.json`, que solo puede subir (se compara con la rama base) |
+| `reusable-plugin-e2e.yml` | `E2E FS <core>` × 3 | BEP-4781 | FacturaScripts real en cada core de la política y todas las specs de `tests/e2e`; `e2e_result_gate.py`: ningún spec fuera de la config salvo `.beply/e2e-excluded.json` con motivo, ningún fallo, ningún saltado, al menos un test |
+| `reusable-plugin-coexistence.yml` | `Coexistence with <socio>` | BEP-4782 | Por cada socio de `.beply/coexistence.json`: `coexistence_scan.py` (controladores, modelos, tablas y vistas que se pisan; aceptados solo con `resolution`) y las suites runtime de los dos con los dos activos |
+
+Piezas compartidas: `.github/actions/fs-runtime` (PHP, composer, PostgreSQL, `config.php` y
+`setup-runtime.php`) y `.github/actions/ci-dependencies` (clona hasta 4 plugins con su deploy key).
+Necesitan `secrets: inherit` en el `uses:` para las deploy keys de dependencias y socios.
+
+Aplicar o actualizar en un plugin (local; revisar el diff y commitear en su rama):
+
+```bash
+python3 scripts/template/apply_common_ci.py --plugin /ruta/Plugin \
+  --core-translations /ruta/facturascripts-2025.71/Core/Translation \
+  [--coverage-floor <medido>] [--mark-static-contracts] [--partner Carpeta=beply-es/Repo]
+```
+
+`--mark-static-contracts` marca los tests TST10 como contrato estático: siguen corriendo, dejan de
+contar como cobertura y no valen para la matriz; se sustituyen al trabajar el plugin. El gate de
+release (`reusable-release-tag-gate.yml`) mira solo `tests.yml`: el CI común se exige con la
+protección de rama hasta que el gate acepte otros workflows.

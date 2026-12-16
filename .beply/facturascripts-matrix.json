@@ -1,20 +1,26 @@
 {
   "schema": 1,
-  "verifiedAt": "2026-06-09",
-  "source": "https://packagist.org/packages/facturascripts/facturascripts",
-  "defaultRef": "v2026.3",
-  "phpVersions": ["8.2"],
+  "verifiedAt": "2026-12-16",
+  "source": "Política común de cores (scripts/ci/facturascripts_matrix_policy.py): PROD de Beply, última estable de FacturaScripts y 2026.8 obligatoria (BEP-4357)",
+  "defaultRef": "v2025.71",
+  "phpVersions": ["8.2", "8.4"],
   "supported": [
     {
-      "ref": "v2026.3",
-      "role": "latest",
+      "ref": "v2025.71",
+      "role": "beply-prod",
       "php": "8.2",
       "required": true
     },
     {
-      "ref": "v2026.2",
-      "role": "previous",
+      "ref": "v2026.72",
+      "role": "latest-stable",
       "php": "8.2",
+      "required": true
+    },
+    {
+      "ref": "v2026.8",
+      "role": "next-required",
+      "php": "8.4",
       "required": true
     }
   ],

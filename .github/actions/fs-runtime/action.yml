@@ -1,0 +1,95 @@
+name: Beply FacturaScripts runtime
+description: >-
+  Prepara un FacturaScripts real en ./facturascripts con PostgreSQL local, config.php y el plugin
+  (más sus dependencias y socios) instalado con setup-runtime.php de la plantilla. Lo usan los
+  workflows reutilizables comunes (E2E, cobertura, convivencia). No clona nada: el core y los
+  plugins ya están en ./facturascripts y ./facturascripts/Plugins.
+inputs:
+  php-version:
+    description: Versión de PHP
+    required: true
+  coverage:
+    description: none o pcov
+    required: false
+    default: none
+  plugin-folders:
+    description: Carpetas de plugin a activar, separadas por comas (el propio primero)
+    required: true
+  dependency-folders:
+    description: Carpetas que son dependencias de CI (.beply/ci-dependencies.json)
+    required: false
+    default: ''
+  template-dir:
+    description: Checkout de BeplyPluginTemplate con los bootstraps comunes
+    required: false
+    default: .beply-template
+  install-core-npm:
+    description: true para npm install del core (assets del navegador, solo E2E)
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Setup PHP
+      uses: shivammathur/setup-php@accd6127cb78bee3e8082180cb391013d204ef9f # 2.37.0
+      with:
+        php-version: ${{ inputs.php-version }}
+        extensions: bcmath, gd, mbstring, intl, zip, curl, pgsql, pdo_pgsql
+        coverage: ${{ inputs.coverage }}
+        ini-values: memory_limit=768M
+
+    - name: Install core dependencies and start PostgreSQL
+      shell: bash
+      working-directory: facturascripts
+      env:
+        PHP_VERSION: ${{ inputs.php-version }}
+        TEMPLATE_DIR: ${{ github.workspace }}/${{ inputs.template-dir }}
+        INSTALL_CORE_NPM: ${{ inputs.install-core-npm }}
+        PLUGIN_FOLDERS: ${{ inputs.plugin-folders }}
+      run: |
+        set -euo pipefail
+        composer config platform.php "${PHP_VERSION}.0"
+        composer config --json --merge policy.advisories.ignore '{"phpmailer/phpmailer":"Upstream FacturaScripts core tags pin phpmailer/phpmailer 6.*; scoped to CI core test harness"}'
+        composer install --no-interaction --prefer-dist --no-progress
+        IFS=',' read -r -a folders <<< "${PLUGIN_FOLDERS}"
+        for folder in "${folders[@]}"; do
+          if [ -f "Plugins/${folder}/composer.json" ]; then
+            composer install --working-dir="Plugins/${folder}" --no-interaction --prefer-dist --no-progress
+          fi
+        done
+        if [ "${INSTALL_CORE_NPM}" = "true" ]; then
+          npm_config_cache="${RUNNER_TEMP}/npm-cache-core" npm install --no-fund --no-audit
+        fi
+        bash "${TEMPLATE_DIR}/.github/ci/start-local-postgres.sh"
+
+    - name: Prepare config.php and plugin runtime
+      shell: bash
+      working-directory: facturascripts
+      env:
+        CI_PLUGIN_FOLDERS: ${{ inputs.plugin-folders }}
+        CI_PLUGIN_DEPENDENCIES: ${{ inputs.dependency-folders }}
+        TEMPLATE_DIR: ${{ github.workspace }}/${{ inputs.template-dir }}
+      run: |
+        set -euo pipefail
+        cat > config.php << 'PHP'
+        <?php
+        define('FS_COOKIES_EXPIRE', 31536000);
+        define('FS_ROUTE', '');
+        define('FS_DB_TYPE', 'postgresql');
+        define('FS_DB_HOST', '127.0.0.1');
+        define('FS_DB_PORT', 5432);
+        define('FS_DB_NAME', 'facturascripts');
+        define('FS_DB_USER', 'postgres');
+        define('FS_DB_PASS', 'mypassword');
+        define('FS_DB_FOREIGN_KEYS', true);
+        define('FS_DB_TYPE_CHECK', true);
+        define('FS_PGSQL_SSL', false);
+        define('FS_PGSQL_ENDPOINT', false);
+        define('FS_LANG', 'es_ES');
+        define('FS_TIMEZONE', 'Europe/Madrid');
+        define('FS_HIDDEN_PLUGINS', '');
+        define('FS_DEBUG', false);
+        define('FS_DISABLE_ADD_PLUGINS', false);
+        define('FS_DISABLE_RM_PLUGINS', false);
+        PHP
+        php "${TEMPLATE_DIR}/.github/ci/setup-runtime.php"
