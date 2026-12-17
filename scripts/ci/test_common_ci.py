@@ -314,6 +314,20 @@ class CoverageFloorTest(unittest.TestCase):
             self.assertIn("COV13 Model/Other.php", out)
 
 
+    def test_runner_path_with_repo_named_like_plugin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "Demo"
+            write(root, "Lib/Svc.php", "<?php class Svc { public function a() { return 1; } }")
+            write(root, ".beply/coverage-floor.json", json.dumps({"schema": 1, "lines": 50}))
+            lines = "".join(f'<line num="{i}" type="stmt" count="1"/>' for i in range(1, 5))
+            clover = write(base, "clover.xml", '<coverage><project><file name="/home/runner/_work/Demo/Demo/'
+                                               f'facturascripts/Plugins/Demo/Lib/Svc.php">{lines}</file></project></coverage>')
+            code, out = quiet(coverage_floor.main, ["--root", str(root), "--clover", str(clover)])
+            self.assertEqual(code, 0, out)
+            self.assertNotIn("COV13", out)
+
+
 class CoexistenceTest(unittest.TestCase):
     def test_same_controller_fails_unless_accepted_with_resolution(self):
         with tempfile.TemporaryDirectory() as tmp:
