@@ -58,7 +58,9 @@ def load_clovers(paths: list[Path], root: Path) -> dict[str, dict[int, bool]]:
         for file_el in tree.iter("file"):
             name = (file_el.get("name") or "").replace("\\", "/")
             if marker in name:
-                rel = name.split(marker, 1)[1]
+                # El checkout del runner repite el nombre (/_work/<Repo>/<Repo>/facturascripts/Plugins/<Repo>/):
+                # la carpeta del plugin es la última aparición, no la primera.
+                rel = name.rsplit(marker, 1)[1]
             elif name.startswith(str(root) + "/"):
                 rel = name[len(str(root)) + 1:]
             else:
