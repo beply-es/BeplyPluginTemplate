@@ -56,12 +56,12 @@ jobs:
       dep4_secret: ${{ steps.prepare.outputs.dep4_secret }}
     steps:
       - name: Checkout Plugin
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           persist-credentials: false
 
       - name: Checkout BeplyPluginTemplate scripts
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: beply-es/BeplyPluginTemplate
           ref: ${{ inputs.template_ref }}
@@ -89,7 +89,7 @@ jobs:
     runs-on: ${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
     steps:
       - name: Checkout FacturaScripts translations (core de PROD)
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: NeoRazorX/facturascripts
           ref: ${{ needs.prepare.outputs.fs_default_ref }}
@@ -98,13 +98,13 @@ jobs:
           persist-credentials: false
 
       - name: Checkout Plugin
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           path: facturascripts/Plugins/${{ needs.prepare.outputs.plugin_folder }}
           persist-credentials: false
 
       - name: Checkout BeplyPluginTemplate scripts
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: beply-es/BeplyPluginTemplate
           ref: ${{ inputs.template_ref }}
@@ -144,12 +144,12 @@ jobs:
     runs-on: ${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
     steps:
       - name: Checkout Plugin
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           persist-credentials: false
 
       - name: Checkout BeplyPluginTemplate scripts
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: beply-es/BeplyPluginTemplate
           ref: ${{ inputs.template_ref }}
@@ -167,7 +167,7 @@ jobs:
     runs-on: ${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
     steps:
       - name: Checkout FacturaScripts (core de PROD)
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: NeoRazorX/facturascripts
           ref: ${{ needs.prepare.outputs.fs_default_ref }}
@@ -175,14 +175,14 @@ jobs:
           persist-credentials: false
 
       - name: Checkout Plugin
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           path: facturascripts/Plugins/${{ needs.prepare.outputs.plugin_folder }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Checkout BeplyPluginTemplate scripts
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: beply-es/BeplyPluginTemplate
           ref: ${{ inputs.template_ref }}
