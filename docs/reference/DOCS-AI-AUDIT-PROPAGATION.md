@@ -20,8 +20,8 @@ hasta la release, porque v1.0–v1.4 salieron con la auditoría omitida.
 
 - Sin clave o sin modelo: falla cerrada. Solo `BEPLY_SKIP_DOCS_AI_AUDIT=true` (variable de repo) da la vía estática con aviso.
 - 401/403: «credencial de la auditoría IA inválida o revocada: rotar BEPLY_DOCS_AI_API_KEY».
-- Desaparece el input manual `skip_docs_ai_audit` de `workflow_dispatch`: omitir es una decisión del repo, visible y auditable, no de quien lanza el run.
-- `docs-ai-credential-probe.yml`: sonda semanal sin consumo de tokens; abre una issue si falla.
+- Desaparece el input manual `skip_docs_ai_audit` de `workflow_dispatch`: omitir es una decisión del repo, visible y auditable, no de quien lanza el run. Vía urgente que lo sustituye: runbook en `docs/CI-CD.md` («Vía urgente: release sin auditoría IA»).
+- `docs-ai-credential-probe.yml`: sonda semanal sin consumo de tokens; si falla, un job `alert` aparte (solo `issues: write`, sin checkout ni clave) abre la issue y distingue fallo de credencial de fallo del runner.
 
 ## Inventario (21-12-2026)
 

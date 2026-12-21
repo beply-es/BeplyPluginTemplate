@@ -103,6 +103,22 @@ test('other provider failures are not reported as credential problems', () => {
   }
 })
 
+const GEMINI_INVALID_KEY_BODY = JSON.stringify({
+  error: {
+    code: 400,
+    message: 'API key not valid. Please pass a valid API key.',
+    status: 'INVALID_ARGUMENT',
+    details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'API_KEY_INVALID', domain: 'googleapis.com' }],
+  },
+})
+
+test('Gemini 400 API_KEY_INVALID is classified as a credential error', () => {
+  const failure = classifyProviderFailure(400, GEMINI_INVALID_KEY_BODY, [FAKE_KEY])
+  assert.equal(failure.kind, 'credential')
+  assert.ok(failure.message.startsWith(CREDENTIAL_INVALID_MESSAGE), failure.message)
+  assert.match(failure.message, /HTTP 400/)
+})
+
 // --- Release audit (--require-ai) end to end ---------------------------------
 
 for (const status of [401, 403]) {
@@ -131,6 +147,27 @@ test('release audit: BEPLY_SKIP_DOCS_AI_AUDIT=true runs the static audit with a 
   assert.match(result.stdout, /static/i)
 }))
 
+test('release audit: the model reporting passed:false fails the release as a content finding', () => fixture((dir) => {
+  const result = run(dir, ['--require-ai'], { ...withKey(), DOCS_AUDIT_STUB_AUDIT_PASSED: 'false' })
+  assert.equal(result.status, 1, result.stdout)
+  assert.match(result.stderr, /AI docs audit failed/)
+  assert.match(result.stderr, /La guía no explica la acción nueva/)
+  assert.doesNotMatch(result.stderr, /credencial/)
+  assert.doesNotMatch(result.stdout, /AI audit passed/)
+}))
+
+test('release audit: Gemini 400 API_KEY_INVALID fails with the credential message', () => fixture((dir) => {
+  const result = run(dir, ['--require-ai'], {
+    ...withKey({ BEPLY_DOCS_AI_PROVIDER: 'gemini', BEPLY_DOCS_AI_MODEL: 'gemini-test' }),
+    DOCS_AUDIT_STUB_PROVIDER_STATUS: '400',
+    DOCS_AUDIT_STUB_PROVIDER_BODY: GEMINI_INVALID_KEY_BODY,
+  })
+  assert.equal(result.status, 1, result.stdout)
+  assert.match(result.stderr, /credencial de la auditoría IA inválida o revocada: rotar BEPLY_DOCS_AI_API_KEY/)
+  assert.doesNotMatch(result.stderr, /AI docs audit failed/)
+  assert.doesNotMatch(result.stdout + result.stderr, new RegExp(FAKE_KEY))
+}))
+
 test('release audit: a valid credential still runs the AI audit', () => fixture((dir) => {
   const result = run(dir, ['--require-ai'], withKey())
   assert.equal(result.status, 0, result.stderr)
@@ -146,6 +183,37 @@ test('probe: a live credential passes with one minimal call', () => fixture((dir
     assert.doesNotMatch(result.stdout + result.stderr, new RegExp(FAKE_KEY))
   }
 }))
+
+const PROBE_EXPECTATIONS = [
+  { provider: 'openai', model: 'gpt-test', url: 'https://api.openai.com/v1/models/gpt-test', header: 'authorization' },
+  { provider: 'openrouter', model: 'openrouter/test', url: 'https://openrouter.ai/api/v1/key', header: 'authorization' },
+  { provider: 'gemini', model: 'gemini-test', url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-test', header: 'googApiKey' },
+]
+
+for (const expected of PROBE_EXPECTATIONS) {
+  test(`probe (${expected.provider}): exactly one GET to the expected URL, key only in a header`, () => fixture((dir) => {
+    const log = join(dir, 'provider-calls.jsonl')
+    const result = run(dir, ['--probe-credential'], {
+      ...withKey({ BEPLY_DOCS_AI_PROVIDER: expected.provider, BEPLY_DOCS_AI_MODEL: expected.model }),
+      DOCS_AUDIT_STUB_CALL_LOG: log,
+    })
+    assert.equal(result.status, 0, result.stderr)
+    const calls = readFileSync(log, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))
+    assert.equal(calls.length, 1, JSON.stringify(calls))
+    const [call] = calls
+    assert.equal(call.method, 'GET')
+    assert.equal(call.url, expected.url)
+    assert.doesNotMatch(call.url, /[?&]key=/)
+    assert.ok(!call.url.includes(FAKE_KEY), 'the key never travels in the URL')
+    if (expected.header === 'googApiKey') {
+      assert.equal(call.googApiKey, FAKE_KEY)
+      assert.equal(call.authorization, null)
+    } else {
+      assert.equal(call.authorization, `Bearer ${FAKE_KEY}`)
+      assert.equal(call.googApiKey, null)
+    }
+  }))
+}
 
 for (const status of [401, 403]) {
   test(`probe: provider ${status} reports the revoked credential`, () => fixture((dir) => {
@@ -171,6 +239,43 @@ test('release workflow has one unconditional audit step that receives the repo s
   assert.match(job, /BEPLY_SKIP_DOCS_AI_AUDIT: \$\{\{ vars\.BEPLY_SKIP_DOCS_AI_AUDIT \}\}/)
   const steps = job.slice(job.indexOf('steps:'))
   assert.doesNotMatch(steps, /^\s+if:/m, 'the audit decision lives in the script, not in step conditions')
+})
+
+function workflowJob(workflow, name) {
+  const jobs = workflow.slice(workflow.indexOf('\njobs:\n'))
+  const start = jobs.search(new RegExp(`^  ${name}:\\s*$`, 'm'))
+  assert.ok(start >= 0, `job ${name} not found`)
+  const rest = jobs.slice(start + 1)
+  const next = rest.search(/^  [A-Za-z0-9_-]+:\s*$/m)
+  return next >= 0 ? rest.slice(0, next) : rest
+}
+
+test('weekly probe workflow: the key-holding probe job cannot write issues; a separate alert job does', () => {
+  const probe = readFileSync(join(root, '.github/workflows/docs-ai-credential-probe.yml'), 'utf8')
+  const header = probe.slice(0, probe.indexOf('\njobs:\n'))
+  assert.doesNotMatch(header, /issues:\s*write/, 'no workflow-wide issues: write')
+
+  const probeJob = workflowJob(probe, 'probe')
+  assert.match(probeJob, /permissions:\s*\n\s+contents: read/)
+  assert.doesNotMatch(probeJob, /issues:/)
+  assert.doesNotMatch(probeJob, /api\.github\.com|GITHUB_TOKEN|github\.token/)
+  assert.match(probeJob, /secrets\.BEPLY_DOCS_AI_API_KEY/)
+  assert.match(probeJob, /id: probe_credential/)
+  assert.match(probeJob, /outputs:\s*\n\s+probe_outcome: \$\{\{ steps\.probe_credential\.outcome \}\}/)
+
+  const alertJob = workflowJob(probe, 'alert')
+  assert.match(alertJob, /needs: probe/)
+  assert.match(alertJob, /if: failure\(\) && github\.event_name == 'schedule'/)
+  assert.match(alertJob, /permissions:\s*\n\s+issues: write/)
+  assert.doesNotMatch(alertJob, /contents:/)
+  assert.doesNotMatch(alertJob, /actions\/checkout/)
+  assert.doesNotMatch(alertJob, /secrets\./)
+  assert.doesNotMatch(alertJob, /BEPLY_DOCS_AI_API_KEY/)
+  assert.match(alertJob, /PROBE_OUTCOME: \$\{\{ needs\.probe\.outputs\.probe_outcome \}\}/)
+  // The issue tells a script (credential) failure apart from a runner/checkout failure.
+  assert.match(alertJob, /PROBE_OUTCOME.*== "failure"|"failure".*PROBE_OUTCOME/)
+  const run = alertJob.slice(alertJob.indexOf('run: |'))
+  assert.doesNotMatch(run, /\$\{\{/, 'no expressions interpolated inside run:')
 })
 
 test('weekly probe workflow exists, is scheduled and runs the probe mode', () => {

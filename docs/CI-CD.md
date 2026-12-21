@@ -338,9 +338,16 @@ redacta antes de imprimirlo.
 `Docs AI Credential Probe` (`.github/workflows/docs-ai-credential-probe.yml`)
 corre cada lunes y bajo demanda. Hace una sola llamada GET autenticada que no
 consume tokens (`/v1/models/<modelo>` en OpenAI, `/api/v1/key` en OpenRouter,
-`/v1beta/models/<modelo>` en Gemini). Si falla en la ejecución programada, abre
-o actualiza una issue «Auditoría IA de docs: la credencial no pasa la
-comprobación semanal» en el repo del plugin.
+`/v1beta/models/<modelo>` en Gemini, con la clave en la cabecera
+`x-goog-api-key` y nunca como `key=` en la URL).
+
+Si falla en la ejecución programada, un job aparte (`alert`, con `needs: probe`)
+abre o actualiza la issue «Auditoría IA de docs: la credencial no pasa la
+comprobación semanal». Solo ese job tiene `issues: write`, y no hace checkout ni
+recibe la clave; el job `probe`, que sí la recibe, solo tiene `contents: read`.
+La issue distingue dos causas con la salida `probe_outcome` del job `probe`:
+la sonda se ejecutó y rechazó la credencial o la configuración, o el job falló
+antes (runner, checkout o `setup-node`) y la credencial no llegó a comprobarse.
 
 Para rotar la clave:
 
@@ -351,3 +358,32 @@ Para rotar la clave:
    termina en verde.
 4. Revoca la clave antigua en el proveedor y cierra la issue de aviso si la había.
 5. Repite la release (nuevo intento del mismo tag) solo cuando la sonda esté en verde.
+
+### Vía urgente: release sin auditoría IA
+
+Sustituye al antiguo input manual del workflow, que ya no existe. Úsala solo si
+hay que publicar una release antes de poder rotar la clave, con la decisión
+registrada. Necesita permisos de **admin** en el repo del plugin.
+
+> Mientras la variable exista afecta a **todos** los runs del repo: cualquier
+> release (de cualquier tag) sale sin auditoría IA, y la sonda semanal termina en
+> verde con un aviso, sin comprobar la clave ni abrir la issue. Bórrala en cuanto
+> termine la release.
+
+1. Registra antes el uso en `coordinacion/tools-chief/COLA-MERGES.md` y en la
+   tarjeta del board: repo, tag, motivo, quién lo decide y hora de alta.
+2. Activa la omisión:
+   `gh variable set BEPLY_SKIP_DOCS_AI_AUDIT --body true -R beply-es/<Plugin>`.
+3. Relanza solo los jobs fallidos del run del tag, sin crear un tag nuevo:
+   `gh run list -R beply-es/<Plugin> --workflow release.yml --branch <tag> -L 1`
+   para obtener el `<run-id>`, y después
+   `gh run rerun <run-id> --failed -R beply-es/<Plugin>`. En el log del job de
+   la auditoría debe salir el aviso «Auditoría IA de docs omitida».
+4. Al terminar el run, bórrala:
+   `gh variable delete BEPLY_SKIP_DOCS_AI_AUDIT -R beply-es/<Plugin>`.
+5. Comprueba que ya no está:
+   `gh variable list -R beply-es/<Plugin> | grep -c BEPLY_SKIP_DOCS_AI_AUDIT`
+   tiene que dar `0`.
+6. Anota en COLA-MERGES y en el board la hora de baja y el resultado de la
+   comprobación del paso 5. La rotación de la clave sigue pendiente hasta que la
+   sonda esté en verde.
