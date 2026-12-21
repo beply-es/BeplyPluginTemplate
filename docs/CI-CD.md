@@ -30,7 +30,7 @@ enlaces simbólicos. La ausencia de política conserva la exclusión completa.
 | `CODECOV_TOKEN` | Cobertura, opcional |
 | `BEPLY_DOCS_AI_API_KEY` | Auditoria IA de docs en tags |
 | `BEPLY_DOCS_AI_MODEL` | Modelo de auditoria IA |
-| `BEPLY_DOCS_AI_PROVIDER` | Proveedor, por defecto `openai` |
+| `BEPLY_DOCS_AI_PROVIDER` | Proveedor: `openai` (por defecto), `openrouter` o `gemini` |
 | `BEPLY_DOCS_REPO_PATH` | Sync local de docs |
 
 La descarga del asset y la lectura de `published_at` usan `github.token` para
@@ -44,6 +44,7 @@ Variables recomendadas:
 | Variable | Uso |
 | --- | --- |
 | `BEPLY_GHA_RUNNER` | Solo `arc-runner-prio` cambia algo: manda los jobs al conjunto prioritario de ARC. Cualquier otro valor, o ninguno, deja `arc-runner-set` |
+| `BEPLY_SKIP_DOCS_AI_AUDIT` | Solo el valor exacto `true` omite la auditoría IA de docs en la release: corre la estática y deja un aviso. Es una decisión explícita del repo, no un respaldo |
 
 Ningún job corre en runners hospedados de GitHub (TAREA-371: sin presupuesto de
 Actions). Todo `runs-on` es `${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' &&
@@ -129,7 +130,7 @@ El resto de la preparación propia del plugin no necesita la plantilla:
 `Release Plugin` valida:
 
 - workflow `Tests` terminado en verde;
-- docs audit IA obligatoria en tag;
+- docs audit IA obligatoria en tag (ver «Credencial de la auditoría IA de docs»);
 - tag/version coherente;
 - SHA exacto del contrato reutilizable;
 - un unico build o reutilizacion del release existente;
@@ -316,3 +317,37 @@ python3 scripts/template/apply_common_ci.py --plugin /ruta/Plugin \
 contar como cobertura y no valen para la matriz; se sustituyen al trabajar el plugin. El gate de
 release (`reusable-release-tag-gate.yml`) mira solo `tests.yml`: el CI común se exige con la
 protección de rama hasta que el gate acepte otros workflows.
+
+## Credencial de la auditoría IA de docs
+
+La release ejecuta un único paso, sin condiciones:
+`node scripts/ci/validate-docs-impact.mjs --require-ai`. La decisión vive en
+`scripts/ci/docs-audit-credential.mjs`:
+
+| Situación | Resultado |
+| --- | --- |
+| Variable de repo `BEPLY_SKIP_DOCS_AI_AUDIT=true` | Auditoría estática y aviso `::warning::`; la release sigue |
+| Falta `BEPLY_DOCS_AI_API_KEY` o `BEPLY_DOCS_AI_MODEL` | La release falla cerrada con el nombre del secreto que falta |
+| El proveedor responde 401 o 403 (o 400 `API_KEY_INVALID` en Gemini) | Falla con «credencial de la auditoría IA inválida o revocada: rotar BEPLY_DOCS_AI_API_KEY» |
+| Otro error del proveedor (429, 5xx…) | Falla como error del proveedor, nunca como credencial |
+| El modelo devuelve `passed: false` | Falla como hallazgo de contenido (`AI docs audit failed`) |
+
+Ningún mensaje repite la clave: el cuerpo de error del proveedor se recorta y se
+redacta antes de imprimirlo.
+
+`Docs AI Credential Probe` (`.github/workflows/docs-ai-credential-probe.yml`)
+corre cada lunes y bajo demanda. Hace una sola llamada GET autenticada que no
+consume tokens (`/v1/models/<modelo>` en OpenAI, `/api/v1/key` en OpenRouter,
+`/v1beta/models/<modelo>` en Gemini). Si falla en la ejecución programada, abre
+o actualiza una issue «Auditoría IA de docs: la credencial no pasa la
+comprobación semanal» en el repo del plugin.
+
+Para rotar la clave:
+
+1. Genera una clave nueva en el proveedor configurado en `BEPLY_DOCS_AI_PROVIDER`.
+2. Guárdala sin imprimirla: `gh secret set BEPLY_DOCS_AI_API_KEY -R beply-es/<Plugin>`
+   (pide el valor por la entrada estándar).
+3. Lanza `Docs AI Credential Probe` con `workflow_dispatch` y comprueba que
+   termina en verde.
+4. Revoca la clave antigua en el proveedor y cierra la issue de aviso si la había.
+5. Repite la release (nuevo intento del mismo tag) solo cuando la sonda esté en verde.

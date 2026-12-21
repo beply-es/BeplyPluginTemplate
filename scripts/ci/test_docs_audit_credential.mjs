@@ -180,15 +180,3 @@ test('weekly probe workflow exists, is scheduled and runs the probe mode', () =>
   assert.match(probe, /validate-docs-impact\.mjs --probe-credential/)
   assert.match(probe, /BEPLY_SKIP_DOCS_AI_AUDIT: \$\{\{ vars\.BEPLY_SKIP_DOCS_AI_AUDIT \}\}/)
 })
-
-test('template sync distributes the new audit modules and the probe workflow', () => {
-  const sync = JSON.parse(readFileSync(join(root, '.beply/template-sync.json'), 'utf8'))
-  for (const path of [
-    'scripts/ci/docs-audit-credential.mjs',
-    'scripts/ci/docs-audit-provider.mjs',
-    'scripts/ci/docs-audit-response.mjs',
-    'scripts/ci/test_docs_audit_credential.mjs',
-    'scripts/ci/fixtures/docs-audit-fetch-stub.mjs',
-    '.github/workflows/docs-ai-credential-probe.yml',
-  ]) assert.ok(sync.overwrite.includes(path), path)
-})

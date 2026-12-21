@@ -78,7 +78,13 @@ def _build_minimal_consumer(dest: Path) -> Path:
                 with:
                   fetch-depth: 0
                   persist-credentials: false
-              - run: node scripts/ci/validate-docs-impact.mjs --require-ai
+              - name: Docs impact audit for immutable release tag
+                env:
+                  BEPLY_DOCS_AI_API_KEY: ${{{{ secrets.BEPLY_DOCS_AI_API_KEY }}}}
+                  BEPLY_DOCS_AI_MODEL: ${{{{ secrets.BEPLY_DOCS_AI_MODEL }}}}
+                  BEPLY_DOCS_AI_PROVIDER: ${{{{ secrets.BEPLY_DOCS_AI_PROVIDER || 'openai' }}}}
+                  BEPLY_SKIP_DOCS_AI_AUDIT: ${{{{ vars.BEPLY_SKIP_DOCS_AI_AUDIT }}}}
+                run: node scripts/ci/validate-docs-impact.mjs --require-ai
           publish_immutable_candidate:
             name: Publish Candidate
             needs: docs_release_audit
@@ -267,6 +273,7 @@ class TemplateSyncConsumerE2ETest(unittest.TestCase):
                         "scripts/ci/test_facturascripts_matrix.mjs",
                         "scripts/ci/test_ci_dependencies.mjs",
                         "scripts/ci/test_tools_contract.mjs",
+                        "scripts/ci/test_docs_audit_credential.mjs",
                     ],
                 ),
                 ("validate-docs-impact", ["node", "scripts/ci/validate-docs-impact.mjs"]),
