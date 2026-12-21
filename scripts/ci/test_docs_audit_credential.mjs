@@ -127,7 +127,7 @@ test('release audit: a missing key fails closed instead of falling back to stati
 test('release audit: BEPLY_SKIP_DOCS_AI_AUDIT=true runs the static audit with a visible warning', () => fixture((dir) => {
   const result = run(dir, ['--require-ai'], { BEPLY_SKIP_DOCS_AI_AUDIT: 'true' })
   assert.equal(result.status, 0, result.stderr)
-  assert.match(result.stdout + result.stderr, /::warning::.*BEPLY_SKIP_DOCS_AI_AUDIT/)
+  assert.match(result.stdout + result.stderr, /^::warning[^:\n]*::.*BEPLY_SKIP_DOCS_AI_AUDIT=true/m)
   assert.match(result.stdout, /static/i)
 }))
 
