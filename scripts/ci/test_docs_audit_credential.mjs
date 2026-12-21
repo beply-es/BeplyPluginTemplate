@@ -270,7 +270,7 @@ test('weekly probe workflow: the key-holding probe job cannot write issues; a se
   assert.doesNotMatch(alertJob, /contents:/)
   assert.doesNotMatch(alertJob, /actions\/checkout/)
   assert.doesNotMatch(alertJob, /secrets\./)
-  assert.doesNotMatch(alertJob, /BEPLY_DOCS_AI_API_KEY/)
+  assert.doesNotMatch(alertJob, /^\s+BEPLY_DOCS_AI_[A-Z_]+:/m, 'the alert job receives no audit credential env')
   assert.match(alertJob, /PROBE_OUTCOME: \$\{\{ needs\.probe\.outputs\.probe_outcome \}\}/)
   // The issue tells a script (credential) failure apart from a runner/checkout failure.
   assert.match(alertJob, /PROBE_OUTCOME.*== "failure"|"failure".*PROBE_OUTCOME/)
