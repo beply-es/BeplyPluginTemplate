@@ -2,10 +2,18 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { annotateError, classifyProviderFailure, resolveDocsAiMode } from './docs-audit-credential.mjs'
+import { docsAuditAuthHeaders, docsAuditEndpoint, docsAuditProbe } from './docs-audit-provider.mjs'
+import { parseDocsAuditResponse } from './docs-audit-response.mjs'
 
 const root = process.cwd()
 const requireAi = process.argv.includes('--require-ai')
 const errors = []
+
+if (process.argv.includes('--probe-credential')) {
+  await probeCredential()
+  process.exit(0)
+}
 
 function fail(message) {
   errors.push(message)
@@ -119,29 +127,60 @@ if (errors.length > 0) {
   process.exit(1)
 }
 
+let summary = 'Docs impact validation passed.'
 if (requireAi) {
-  await runAiAudit({ files, functionalChanges, impacts, pages })
+  const decision = resolveDocsAiMode(process.env)
+  if (decision.mode === 'fail') {
+    annotateError(decision.message)
+    process.exit(1)
+  }
+  if (decision.mode === 'static') {
+    console.log(`::warning title=Auditoría IA de docs omitida::${decision.message}`)
+    summary = 'Docs impact static audit passed (AI audit skipped by repo variable).'
+  } else {
+    await runAiAudit({ files, functionalChanges, impacts, pages }, decision)
+    summary = 'Docs impact and AI audit passed.'
+  }
 }
 
-console.log(requireAi ? 'Docs impact and AI audit passed.' : 'Docs impact validation passed.')
+console.log(summary)
 
-async function runAiAudit({ files, functionalChanges, impacts, pages }) {
-  const provider = (process.env.BEPLY_DOCS_AI_PROVIDER || 'openai').toLowerCase()
-  const apiKey = process.env.BEPLY_DOCS_AI_API_KEY || process.env.OPENAI_API_KEY || ''
-  const model = process.env.BEPLY_DOCS_AI_MODEL || ''
+async function probeCredential() {
+  const decision = resolveDocsAiMode(process.env)
+  if (decision.mode === 'fail') {
+    annotateError(decision.message)
+    process.exit(1)
+  }
+  if (decision.mode === 'static') {
+    console.log(`::warning title=Auditoría IA de docs omitida::${decision.message}`)
+    return
+  }
+  const { apiKey, model, provider } = decision
+  let url
+  try { url = docsAuditProbe(provider, model) }
+  catch (error) { annotateError(error.message); process.exit(1) }
+  let response
+  try {
+    response = await fetch(url, { method: 'GET', headers: docsAuditAuthHeaders(provider, apiKey) })
+  } catch (error) {
+    annotateError(`no se pudo contactar con el proveedor de la auditoría IA (${provider}): ${error.message}`)
+    process.exit(1)
+  }
+  if (!response.ok) {
+    const failure = classifyProviderFailure(response.status, await response.text(), [apiKey])
+    const message = response.status === 404 && failure.kind === 'provider'
+      ? `el modelo BEPLY_DOCS_AI_MODEL no existe para el proveedor ${provider}: ${failure.message}`
+      : failure.message
+    annotateError(message)
+    process.exit(1)
+  }
+  console.log(`Credencial de la auditoría IA válida (proveedor ${provider}).`)
+}
 
-  if (!apiKey) {
-    console.error('ERROR: BEPLY_DOCS_AI_API_KEY is required for --require-ai')
-    process.exit(1)
-  }
-  if (!model) {
-    console.error('ERROR: BEPLY_DOCS_AI_MODEL is required for --require-ai')
-    process.exit(1)
-  }
-  if (provider !== 'openai') {
-    console.error(`ERROR: Unsupported BEPLY_DOCS_AI_PROVIDER=${provider}. Supported: openai`)
-    process.exit(1)
-  }
+async function runAiAudit({ files, functionalChanges, impacts, pages }, { apiKey, model, provider }) {
+  let endpoint
+  try { endpoint = docsAuditEndpoint(provider, model) }
+  catch (error) { annotateError(error.message); process.exit(1) }
 
   const publishedSnapshots = []
   for (const page of pages) {
@@ -175,28 +214,26 @@ async function runAiAudit({ files, functionalChanges, impacts, pages }) {
     readFileIfExists('docs/testing/ui-coverage-matrix.json'),
   ].join('\n')
 
-  const response = await fetch('https://api.openai.com/v1/responses', {
+  const body = provider === 'gemini'
+    ? { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } }
+    : { model, input: prompt }
+  const response = await fetch(endpoint, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model,
-      input: prompt,
-    }),
+    headers: { ...docsAuditAuthHeaders(provider, apiKey), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
   })
 
   if (!response.ok) {
-    console.error(`ERROR: AI docs audit request failed: ${response.status} ${await response.text()}`)
+    // 401/403 is a revoked credential, not a documentation finding.
+    annotateError(classifyProviderFailure(response.status, await response.text(), [apiKey]).message)
     process.exit(1)
   }
 
-  const payload = await response.json()
-  const text = payload.output_text || extractResponseText(payload)
-  const parsed = parseJsonObject(text)
-  if (!parsed || parsed.passed !== true) {
-    console.error(`ERROR: AI docs audit failed: ${text}`)
+  let parsed
+  try { parsed = parseDocsAuditResponse(await response.json()) }
+  catch (error) { annotateError(error.message); process.exit(1) }
+  if (parsed.passed !== true) {
+    console.error(`ERROR: AI docs audit failed: ${JSON.stringify(parsed.findings)}`)
     process.exit(1)
   }
 }
@@ -221,25 +258,4 @@ async function fetchPublishedPage(url) {
 function readFileIfExists(path) {
   const absolute = resolve(root, path)
   return existsSync(absolute) ? readFileSync(absolute, 'utf8') : ''
-}
-
-function extractResponseText(payload) {
-  const parts = []
-  for (const item of payload.output || []) {
-    for (const content of item.content || []) {
-      if (content.text) {
-        parts.push(content.text)
-      }
-    }
-  }
-  return parts.join('\n')
-}
-
-function parseJsonObject(text) {
-  try {
-    return JSON.parse(text)
-  } catch {
-    const match = text.match(/\{[\s\S]*\}/)
-    return match ? JSON.parse(match[0]) : null
-  }
 }

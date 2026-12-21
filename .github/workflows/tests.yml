@@ -155,7 +155,8 @@ jobs:
             scripts/ci/test_source_provenance_manifest.mjs \
             scripts/ci/test_facturascripts_matrix.mjs \
             scripts/ci/test_ci_dependencies.mjs \
-            scripts/ci/test_tools_contract.mjs
+            scripts/ci/test_tools_contract.mjs \
+            scripts/ci/test_docs_audit_credential.mjs
 
       - name: Validate documentation impact
         run: node scripts/ci/validate-docs-impact.mjs

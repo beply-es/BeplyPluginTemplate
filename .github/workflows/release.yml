@@ -41,11 +41,14 @@ jobs:
           node-version: "24"
           package-manager-cache: false
 
-      - name: AI docs impact audit for immutable release tag
+      # One unconditional step: the script decides (scripts/ci/docs-audit-credential.mjs).
+      # Missing key -> fails closed. Repo variable BEPLY_SKIP_DOCS_AI_AUDIT=true -> static audit + warning.
+      - name: Docs impact audit for immutable release tag
         env:
           BEPLY_DOCS_AI_API_KEY: ${{ secrets.BEPLY_DOCS_AI_API_KEY }}
           BEPLY_DOCS_AI_MODEL: ${{ secrets.BEPLY_DOCS_AI_MODEL }}
           BEPLY_DOCS_AI_PROVIDER: ${{ secrets.BEPLY_DOCS_AI_PROVIDER || 'openai' }}
+          BEPLY_SKIP_DOCS_AI_AUDIT: ${{ vars.BEPLY_SKIP_DOCS_AI_AUDIT }}
         run: node scripts/ci/validate-docs-impact.mjs --require-ai
 
   publish_immutable_candidate:

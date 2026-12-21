@@ -23,7 +23,7 @@ function populate(dir) {
     writeFileSync(target, text)
   }
   for (const file of files) put(file)
-  for (const script of ['read-facturascripts-matrix.mjs', 'validate-template-contract.mjs', 'validate-release-model.mjs', 'validate-docs-impact.mjs']) {
+  for (const script of ['read-facturascripts-matrix.mjs', 'validate-template-contract.mjs', 'validate-release-model.mjs', 'validate-docs-impact.mjs', 'docs-audit-credential.mjs', 'docs-audit-provider.mjs', 'docs-audit-response.mjs']) {
     const target = `scripts/ci/${script}`
     mkdirSync(dirname(join(dir, target)), { recursive: true })
     cpSync(join(root, target), join(dir, target))

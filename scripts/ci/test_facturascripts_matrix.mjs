@@ -25,7 +25,7 @@ function populate(dir) {
     writeFileSync(target, text)
   }
   for (const file of files) put(file)
-  for (const script of ['read-facturascripts-matrix.mjs', 'validate-template-contract.mjs', 'validate-release-model.mjs', 'validate-docs-impact.mjs']) {
+  for (const script of ['read-facturascripts-matrix.mjs', 'validate-template-contract.mjs', 'validate-release-model.mjs', 'validate-docs-impact.mjs', 'docs-audit-credential.mjs', 'docs-audit-provider.mjs', 'docs-audit-response.mjs']) {
     const target = `scripts/ci/${script}`
     mkdirSync(dirname(join(dir, target)), { recursive: true })
     cpSync(join(root, target), join(dir, target))
@@ -64,7 +64,7 @@ function fixture(fn, copy = false) {
 }
 function json(dir, path, value) { writeFileSync(join(dir, path), JSON.stringify(value)) }
 function run(dir, script, args = []) {
-  return spawnSync(process.execPath, [join(root, script), ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, BEPLY_DOCS_AI_API_KEY: '', OPENAI_API_KEY: '', BEPLY_DOCS_AI_MODEL: '' } })
+  return spawnSync(process.execPath, [join(root, script), ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, BEPLY_DOCS_AI_API_KEY: '', OPENAI_API_KEY: '', BEPLY_DOCS_AI_MODEL: '', BEPLY_SKIP_DOCS_AI_AUDIT: '' } })
 }
 function matrixTest(name, matrix, expected, error = /^ERROR: /) {
   test(name, () => fixture((dir) => {
