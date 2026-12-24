@@ -5,6 +5,12 @@ import yaml
 from yaml.tokens import AliasToken, AnchorToken, TagToken
 
 ARC_ONLY = "${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}"
+CI_COMUN = "${{ github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}"
+REUSABLE_TEST_WORKFLOWS = frozenset({
+    'reusable-plugin-quality.yml',
+    'reusable-plugin-e2e.yml',
+    'reusable-plugin-coexistence.yml',
+})
 
 
 def calls_reusable(trigger):
@@ -24,7 +30,7 @@ class UniqueBaseLoader(yaml.BaseLoader):
         return result
 
 
-def check_workflow(text):
+def check_workflow(text, expected_selector=ARC_ONLY):
     """Return violations; never execute workflow code or evaluate expressions."""
     try:
         if not isinstance(text, str):
@@ -46,8 +52,8 @@ def check_workflow(text):
                 errors.append(f'{name}: job must be a mapping')
             elif 'uses' in job:
                 errors.append(f'{name}: nested reusable workflow requires separate review')
-            elif job.get('runs-on') != ARC_ONLY:
-                errors.append(f'{name}: runner selector is not the closed ARC expression')
+            elif job.get('runs-on') != expected_selector:
+                errors.append(f'{name}: runner selector is not the expected closed expression')
         return errors
     except (yaml.YAMLError, RecursionError, TypeError, ValueError):
         return ['invalid or unsupported YAML']
@@ -69,7 +75,8 @@ def check_repository(workflows, required=()):
                 raise ValueError('workflow must declare triggers')
             if calls_reusable(trigger):
                 discovered.add(name)
-                errors.extend(f'{name}: {error}' for error in check_workflow(text))
+                expected = CI_COMUN if name in REUSABLE_TEST_WORKFLOWS else ARC_ONLY
+                errors.extend(f'{name}: {error}' for error in check_workflow(text, expected_selector=expected))
         except (yaml.YAMLError, RecursionError, TypeError, ValueError):
             errors.append(f'{name}: invalid or unsupported YAML')
     errors.extend(f'{name}: required reusable workflow missing' for name in sorted(set(required) - discovered))

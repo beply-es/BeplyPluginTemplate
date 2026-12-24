@@ -2,7 +2,7 @@
 import unittest
 from pathlib import Path
 
-from scripts.ci.verify_reusable_runners import check_repository, check_workflow
+from scripts.ci.verify_reusable_runners import CI_COMUN, check_repository, check_workflow
 
 ROOT = Path(__file__).resolve().parents[2]
 CLOSED = "${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}"
@@ -42,6 +42,18 @@ class ReusableRunnerContractTests(unittest.TestCase):
 
     def test_closed_selector_is_accepted(self):
         self.assertEqual([], check_workflow(workflow(f"  publish:\n    runs-on: {CLOSED}\n    steps: []\n")))
+
+    def test_reusable_test_workflows_require_ci_comun_and_reject_arc_only(self):
+        docs = {'reusable-plugin-quality.yml': workflow(f"  prepare:\n    runs-on: {CLOSED}\n    steps: []\n")}
+        self.assertTrue(check_repository(docs))
+        docs['reusable-plugin-quality.yml'] = workflow(f"  prepare:\n    runs-on: {CI_COMUN}\n    steps: []\n")
+        self.assertEqual([], check_repository(docs))
+
+    def test_release_reusable_workflows_reject_ci_comun(self):
+        docs = {'reusable-immutable-plugin-candidate.yml': workflow(f"  publish:\n    runs-on: {CI_COMUN}\n    steps: []\n")}
+        self.assertTrue(check_repository(docs))
+        docs['reusable-immutable-plugin-candidate.yml'] = workflow(f"  publish:\n    runs-on: {CLOSED}\n    steps: []\n")
+        self.assertEqual([], check_repository(docs))
 
     def test_unsafe_hosted_and_variable_selectors_fail(self):
         for selector in ['ubuntu-latest', "${{ vars.BEPLY_GHA_RUNNER || 'arc-runner-set' }}", "${{ vars.BEPLY_GHA_RUNNER }}"]:

@@ -33,7 +33,7 @@ jobs:
   prepare:
     name: Coexistence partners
     timeout-minutes: 5
-    runs-on: ${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
+    runs-on: ${{ github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}
     outputs:
       plugin_folder: ${{ steps.prepare.outputs.plugin_folder }}
       fs_default_ref: ${{ steps.prepare.outputs.fs_default_ref }}
@@ -79,7 +79,7 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.partner_count != '0'
     timeout-minutes: 30
-    runs-on: ${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
+    runs-on: ${{ github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}
     strategy:
       fail-fast: false
       matrix:
