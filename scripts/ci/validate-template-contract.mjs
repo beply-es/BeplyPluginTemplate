@@ -233,19 +233,38 @@ const testsWorkflow = readFileSync(resolve(root, '.github/workflows/tests.yml'),
 if (/paths-ignore:/.test(releaseWorkflow)) {
   fail('Release workflow must not ignore docs/tests paths; docs are part of the release contract')
 }
-// TAREA-371: no plugin job may run on GitHub-hosted runners, and no variable
+// TAREA-371 + BEP-5238: no plugin job may run on GitHub-hosted runners, and no variable
 // may move one there without a PR (`vars.X || 'arc-runner-set'` could). Only
 // the public template itself keeps its free hosted CI, by repository name.
+// Test workflows route PR/branch runs to the shared `ci-comun` pool (with tag
+// and opt-out fallback to `arc-runner-set`); release, promote, hygiene (denylist)
+// and credential probe workflows remain pinned to Hetzner ARC.
 const ARC_ONLY_RUNNER = "${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}"
-const TEMPLATE_TESTS_RUNNER = "${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}"
+const CI_COMUN_RUNNER = "${{ github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}"
+const TEMPLATE_TESTS_RUNNER = "${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}"
+const TEMPLATE_ARC_RUNNER = "${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}"
+const REUSABLE_TEST_WORKFLOWS = new Set([
+  'reusable-plugin-quality.yml',
+  'reusable-plugin-e2e.yml',
+  'reusable-plugin-coexistence.yml',
+])
 const workflowsDir = resolve(root, '.github/workflows')
 for (const file of readdirSync(workflowsDir).filter((name) => /\.ya?ml$/.test(name)).sort()) {
-  const allowed = ['tests.yml', 'hygiene.yml', 'common-ci-selftest.yml'].includes(file) ? [TEMPLATE_TESTS_RUNNER] : [ARC_ONLY_RUNNER]
+  let allowed
+  if (['tests.yml', 'common-ci-selftest.yml'].includes(file)) {
+    allowed = isTemplate ? [TEMPLATE_TESTS_RUNNER] : [CI_COMUN_RUNNER, TEMPLATE_TESTS_RUNNER]
+  } else if (file === 'hygiene.yml') {
+    allowed = [TEMPLATE_ARC_RUNNER]
+  } else if (REUSABLE_TEST_WORKFLOWS.has(file)) {
+    allowed = [CI_COMUN_RUNNER]
+  } else {
+    allowed = [ARC_ONLY_RUNNER]
+  }
   const lines = readFileSync(resolve(workflowsDir, file), 'utf8').split('\n')
   lines.forEach((line, index) => {
     const match = line.match(/^\s*runs-on:\s*(.*?)\s*$/)
     if (match && !allowed.includes(match[1])) {
-      fail(`${file}:${index + 1} runs-on must be ${allowed[0]} (got ${match[1] || 'a block'})`)
+      fail(`${file}:${index + 1} runs-on must be ${allowed.join(' or ')} (got ${match[1] || 'a block'})`)
     }
   })
 }

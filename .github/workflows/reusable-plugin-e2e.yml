@@ -37,7 +37,7 @@ jobs:
   prepare:
     name: E2E core matrix
     timeout-minutes: 5
-    runs-on: ${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
+    runs-on: ${{ github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}
     outputs:
       plugin_folder: ${{ steps.prepare.outputs.plugin_folder }}
       fs_matrix: ${{ steps.prepare.outputs.fs_matrix }}
@@ -79,7 +79,7 @@ jobs:
     name: E2E FS ${{ matrix.fs.ref }}
     needs: prepare
     timeout-minutes: 40
-    runs-on: ${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
+    runs-on: ${{ github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}
     strategy:
       fail-fast: false
       matrix:
