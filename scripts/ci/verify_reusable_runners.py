@@ -1,10 +1,37 @@
 """Fail closed when a reusable workflow can select an unapproved runner."""
+import re
 from pathlib import Path
 
 import yaml
 from yaml.tokens import AliasToken, AnchorToken, TagToken
 
 ARC_ONLY = "${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}"
+CI_COMUN = "${{ github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}"
+REUSABLE_TEST_WORKFLOWS = frozenset({
+    'reusable-plugin-quality.yml',
+    'reusable-plugin-e2e.yml',
+    'reusable-plugin-coexistence.yml',
+})
+SENSITIVE_CI_COMUN_RE = re.compile(
+    r'\bsecrets\b'
+    r'|\bCODECOV_TOKEN\b'
+    r'|\bCI_EVIDENCE_S3_[A-Z0-9_]*\b'
+    r'|\bR2_(?:ACCESS_KEY_ID|SECRET_ACCESS_KEY|WRITE_[A-Z0-9_]+|API_TOKEN)\b'
+    r'|\bCLOUDFLARE_R2_[A-Z0-9_]+\b'
+    r'|\bupload-ci-evidence-r2\b',
+    re.IGNORECASE,
+)
+
+
+def job_uses_secrets_or_sensitive(job, top_level_env=None):
+    """Return True if the job (or workflow env) references any secrets, tokens, or R2 write creds."""
+    if 'secrets' in job:
+        return True
+    if SENSITIVE_CI_COMUN_RE.search(yaml.safe_dump(job)):
+        return True
+    if top_level_env and SENSITIVE_CI_COMUN_RE.search(yaml.safe_dump(top_level_env)):
+        return True
+    return False
 
 
 def calls_reusable(trigger):
@@ -24,7 +51,7 @@ class UniqueBaseLoader(yaml.BaseLoader):
         return result
 
 
-def check_workflow(text):
+def check_workflow(text, expected_selector=ARC_ONLY, allow_ci_comun_without_secrets=False):
     """Return violations; never execute workflow code or evaluate expressions."""
     try:
         if not isinstance(text, str):
@@ -40,14 +67,25 @@ def check_workflow(text):
         jobs = document.get('jobs')
         if not isinstance(jobs, dict) or not jobs:
             return ['nonempty jobs mapping is required']
+        top_env = document.get('env')
         errors = []
         for name, job in jobs.items():
             if not isinstance(job, dict):
                 errors.append(f'{name}: job must be a mapping')
             elif 'uses' in job:
                 errors.append(f'{name}: nested reusable workflow requires separate review')
-            elif job.get('runs-on') != ARC_ONLY:
-                errors.append(f'{name}: runner selector is not the closed ARC expression')
+            else:
+                if allow_ci_comun_without_secrets:
+                    needs_arc = job_uses_secrets_or_sensitive(job, top_env)
+                    job_expected = ARC_ONLY if needs_arc else CI_COMUN
+                else:
+                    needs_arc = False
+                    job_expected = expected_selector
+                if job.get('runs-on') != job_expected:
+                    if needs_arc:
+                        errors.append(f'{name}: job referencing secrets or sensitive credentials must use ARC_ONLY, not ci-comun')
+                    else:
+                        errors.append(f'{name}: runner selector is not the expected closed expression')
         return errors
     except (yaml.YAMLError, RecursionError, TypeError, ValueError):
         return ['invalid or unsupported YAML']
@@ -69,7 +107,16 @@ def check_repository(workflows, required=()):
                 raise ValueError('workflow must declare triggers')
             if calls_reusable(trigger):
                 discovered.add(name)
-                errors.extend(f'{name}: {error}' for error in check_workflow(text))
+                if name in REUSABLE_TEST_WORKFLOWS:
+                    errors.extend(
+                        f'{name}: {error}'
+                        for error in check_workflow(text, allow_ci_comun_without_secrets=True)
+                    )
+                else:
+                    errors.extend(
+                        f'{name}: {error}'
+                        for error in check_workflow(text, expected_selector=ARC_ONLY)
+                    )
         except (yaml.YAMLError, RecursionError, TypeError, ValueError):
             errors.append(f'{name}: invalid or unsupported YAML')
     errors.extend(f'{name}: required reusable workflow missing' for name in sorted(set(required) - discovered))

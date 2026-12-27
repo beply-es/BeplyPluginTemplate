@@ -233,21 +233,80 @@ const testsWorkflow = readFileSync(resolve(root, '.github/workflows/tests.yml'),
 if (/paths-ignore:/.test(releaseWorkflow)) {
   fail('Release workflow must not ignore docs/tests paths; docs are part of the release contract')
 }
-// TAREA-371: no plugin job may run on GitHub-hosted runners, and no variable
+// TAREA-371 + BEP-5238: no plugin job may run on GitHub-hosted runners, and no variable
 // may move one there without a PR (`vars.X || 'arc-runner-set'` could). Only
 // the public template itself keeps its free hosted CI, by repository name.
+// Secret-free test jobs route PR/branch runs to the shared `ci-comun` pool (with tag
+// and opt-out fallback to `arc-runner-set`); any job referencing secrets (including
+// dynamic `secrets[...]`, `CODECOV_TOKEN`, or R2/S3 credentials) as well as release,
+// promote, hygiene (denylist) and credential probe workflows remain pinned to Hetzner ARC.
 const ARC_ONLY_RUNNER = "${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}"
-const TEMPLATE_TESTS_RUNNER = "${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}"
+const CI_COMUN_RUNNER = "${{ github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}"
+const TEMPLATE_TESTS_RUNNER = "${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}"
+const TEMPLATE_ARC_RUNNER = "${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}"
+const REUSABLE_TEST_WORKFLOWS = new Set([
+  'reusable-plugin-quality.yml',
+  'reusable-plugin-e2e.yml',
+  'reusable-plugin-coexistence.yml',
+])
+const SENSITIVE_SECRET_RE = /\bsecrets\b|\bCODECOV_TOKEN\b|\bCI_EVIDENCE_S3_[A-Z0-9_]*\b|\bR2_(?:ACCESS_KEY_ID|SECRET_ACCESS_KEY|WRITE_[A-Z0-9_]+|API_TOKEN)\b|\bCLOUDFLARE_R2_[A-Z0-9_]+\b|\bupload-ci-evidence-r2\b/i
 const workflowsDir = resolve(root, '.github/workflows')
 for (const file of readdirSync(workflowsDir).filter((name) => /\.ya?ml$/.test(name)).sort()) {
-  const allowed = ['tests.yml', 'hygiene.yml', 'common-ci-selftest.yml'].includes(file) ? [TEMPLATE_TESTS_RUNNER] : [ARC_ONLY_RUNNER]
   const lines = readFileSync(resolve(workflowsDir, file), 'utf8').split('\n')
+  const jobBlocks = []
+  let inJobs = false
+  let currentJob = null
   lines.forEach((line, index) => {
-    const match = line.match(/^\s*runs-on:\s*(.*?)\s*$/)
-    if (match && !allowed.includes(match[1])) {
-      fail(`${file}:${index + 1} runs-on must be ${allowed[0]} (got ${match[1] || 'a block'})`)
+    if (/^jobs:\s*$/.test(line)) {
+      inJobs = true
+      currentJob = null
+      return
+    }
+    if (inJobs && /^[A-Za-z0-9_-]+:/.test(line)) {
+      inJobs = false
+      currentJob = null
+      return
+    }
+    if (inJobs) {
+      const jobHeader = line.match(/^  ([A-Za-z0-9_-]+):\s*$/)
+      if (jobHeader) {
+        currentJob = { name: jobHeader[1], lines: [], runsOn: [] }
+        jobBlocks.push(currentJob)
+      }
+      if (currentJob) {
+        currentJob.lines.push(line)
+        const runsOnMatch = line.match(/^\s*runs-on:\s*(.*?)\s*$/)
+        if (runsOnMatch) {
+          currentJob.runsOn.push({ lineNo: index + 1, value: runsOnMatch[1] })
+        }
+      }
     }
   })
+
+  for (const job of jobBlocks) {
+    const hasSecrets = SENSITIVE_SECRET_RE.test(
+      job.lines.filter((line) => !/^\s*#/.test(line)).join('\n')
+    )
+    let allowed
+    if (['tests.yml', 'common-ci-selftest.yml'].includes(file)) {
+      if (hasSecrets) {
+        allowed = isTemplate ? [TEMPLATE_ARC_RUNNER] : [ARC_ONLY_RUNNER, TEMPLATE_ARC_RUNNER]
+      } else {
+        allowed = isTemplate ? [TEMPLATE_TESTS_RUNNER] : [CI_COMUN_RUNNER, TEMPLATE_TESTS_RUNNER]
+      }
+    } else if (file === 'hygiene.yml') {
+      allowed = [TEMPLATE_ARC_RUNNER]
+    } else if (REUSABLE_TEST_WORKFLOWS.has(file)) {
+      allowed = hasSecrets ? [ARC_ONLY_RUNNER] : [CI_COMUN_RUNNER]
+    } else {
+      allowed = [ARC_ONLY_RUNNER]
+    }
+    for (const entry of job.runsOn) {
+      if (!allowed.includes(entry.value)) {
+        fail(`${file}:${entry.lineNo} (${job.name}) runs-on must be ${allowed.join(' or ')} (got ${entry.value || 'a block'})`)
+      }
+    }
+  }
 }
 
 if (errors.length > 0) {
