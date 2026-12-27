@@ -43,7 +43,7 @@ runs:
         PY
 
     - if: fromJSON(inputs.deps)[0] != null
-      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         repository: ${{ fromJSON(inputs.deps)[0].repository }}
         ref: ${{ fromJSON(inputs.deps)[0].ref }}
@@ -51,7 +51,7 @@ runs:
         path: facturascripts/Plugins/${{ fromJSON(inputs.deps)[0].folder }}
         persist-credentials: false
     - if: fromJSON(inputs.deps)[1] != null
-      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         repository: ${{ fromJSON(inputs.deps)[1].repository }}
         ref: ${{ fromJSON(inputs.deps)[1].ref }}
@@ -59,7 +59,7 @@ runs:
         path: facturascripts/Plugins/${{ fromJSON(inputs.deps)[1].folder }}
         persist-credentials: false
     - if: fromJSON(inputs.deps)[2] != null
-      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         repository: ${{ fromJSON(inputs.deps)[2].repository }}
         ref: ${{ fromJSON(inputs.deps)[2].ref }}
@@ -67,7 +67,7 @@ runs:
         path: facturascripts/Plugins/${{ fromJSON(inputs.deps)[2].folder }}
         persist-credentials: false
     - if: fromJSON(inputs.deps)[3] != null
-      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         repository: ${{ fromJSON(inputs.deps)[3].repository }}
         ref: ${{ fromJSON(inputs.deps)[3].ref }}
