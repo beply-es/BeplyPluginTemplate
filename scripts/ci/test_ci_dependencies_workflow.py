@@ -19,7 +19,7 @@ SLOTS = (1, 2, 3, 4)
 DEP_JOBS = ("unit", "runtime", "e2e")
 NO_DEP_JOBS = ("quality_contract", "php84_compat", "lint")
 OUT = "needs.quality_contract.outputs."
-CHECKOUT = "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd"
+CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
 
 # La secuencia que setup-runtime.php ejecutaba antes de este cambio, y la que BeplyServicios ya
 # probó en verde con BeplyProyectos y StockAvanzado.
