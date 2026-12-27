@@ -43,11 +43,22 @@ class ReusableRunnerContractTests(unittest.TestCase):
     def test_closed_selector_is_accepted(self):
         self.assertEqual([], check_workflow(workflow(f"  publish:\n    runs-on: {CLOSED}\n    steps: []\n")))
 
-    def test_reusable_test_workflows_require_ci_comun_and_reject_arc_only(self):
+    def test_reusable_test_workflows_require_ci_comun_without_secrets_and_arc_with_secrets(self):
         docs = {'reusable-plugin-quality.yml': workflow(f"  prepare:\n    runs-on: {CLOSED}\n    steps: []\n")}
         self.assertTrue(check_repository(docs))
         docs['reusable-plugin-quality.yml'] = workflow(f"  prepare:\n    runs-on: {CI_COMUN}\n    steps: []\n")
         self.assertEqual([], check_repository(docs))
+
+        for label, secret_step in [
+            ('dynamic secrets[]', "      - name: Dep\n        with:\n          key1: ${{ secrets[needs.prepare.outputs.dep1_secret] }}\n"),
+            ('literal secret', "      - name: Upload\n        env:\n          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}\n        run: echo ok\n"),
+            ('r2 credential', "      - name: Evidence\n        env:\n          CI_EVIDENCE_S3_ACCESS_KEY_ID: x\n        run: echo ok\n"),
+        ]:
+            with self.subTest(case=label):
+                bad = {'reusable-plugin-quality.yml': workflow(f"  job_sec:\n    runs-on: {CI_COMUN}\n    steps:\n{secret_step}")}
+                self.assertTrue(check_repository(bad))
+                good = {'reusable-plugin-quality.yml': workflow(f"  job_sec:\n    runs-on: {CLOSED}\n    steps:\n{secret_step}")}
+                self.assertEqual([], check_repository(good))
 
     def test_release_reusable_workflows_reject_ci_comun(self):
         docs = {'reusable-immutable-plugin-candidate.yml': workflow(f"  publish:\n    runs-on: {CI_COMUN}\n    steps: []\n")}

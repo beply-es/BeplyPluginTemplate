@@ -86,7 +86,7 @@ jobs:
     needs: prepare
     if: ${{ !inputs.self_template }}
     timeout-minutes: 10
-    runs-on: ${{ github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}
+    runs-on: ${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
     steps:
       - name: Checkout FacturaScripts translations (core de PROD)
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
@@ -164,7 +164,7 @@ jobs:
     needs: prepare
     if: ${{ inputs.coverage && !inputs.self_template }}
     timeout-minutes: 30
-    runs-on: ${{ github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}
+    runs-on: ${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
     steps:
       - name: Checkout FacturaScripts (core de PROD)
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
