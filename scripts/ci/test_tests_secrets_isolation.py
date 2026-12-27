@@ -406,6 +406,33 @@ class TestsSecretsIsolationContractTests(unittest.TestCase):
         upload_serialized = yaml.safe_dump(self.jobs["coverage-upload"])
         self.assertIn("CODECOV_TOKEN", upload_serialized)
 
+    def test_ci_comun_jobs_never_reference_secrets_or_r2(self):
+        sensitive_re = re.compile(
+            r"\bsecrets\b|\bCODECOV_TOKEN\b|\bCI_EVIDENCE_S3_[A-Z0-9_]*\b"
+            r"|\bR2_(?:ACCESS_KEY_ID|SECRET_ACCESS_KEY|WRITE_[A-Z0-9_]+|API_TOKEN)\b"
+            r"|\bCLOUDFLARE_R2_[A-Z0-9_]+\b|\bupload-ci-evidence-r2\b",
+            re.IGNORECASE,
+        )
+        for wf_path in sorted(WORKFLOWS_DIR.glob("*.y*ml")):
+            wf = load_yaml(wf_path) or {}
+            top_env = yaml.safe_dump(wf.get("env") or {})
+            for job_name, job in (wf.get("jobs") or {}).items():
+                if not isinstance(job, dict):
+                    continue
+                runs_on = str(job.get("runs-on") or "")
+                if "ci-comun" not in runs_on:
+                    continue
+                with self.subTest(workflow=wf_path.name, job=job_name):
+                    self.assertNotIn("secrets", job, f"{wf_path.name}:{job_name} on ci-comun must not pass secrets")
+                    self.assertIsNone(
+                        sensitive_re.search(top_env),
+                        f"{wf_path.name} top-level env must not expose secrets/R2 to ci-comun job {job_name}",
+                    )
+                    self.assertIsNone(
+                        sensitive_re.search(yaml.safe_dump(job)),
+                        f"{wf_path.name}:{job_name} on ci-comun must not reference secrets, CODECOV_TOKEN, or R2 credentials",
+                    )
+
     def test_template_sync_overwrites_tests_and_isolation_test(self):
         ini = (ROOT / "facturascripts.ini").read_text(encoding="utf-8")
         if not re.search(r"^name\s*=\s*['\"]?BeplyPluginTemplate['\"]?\s*$", ini, re.MULTILINE):

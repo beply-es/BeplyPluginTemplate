@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-    runs-on: ${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
+    runs-on: ${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}
 
     outputs:
       fs_refs: ${{ steps.fs-matrix.outputs.fs_refs }}
@@ -171,7 +171,7 @@ jobs:
     if: github.event.pull_request.draft != true
     permissions:
       contents: read
-    runs-on: ${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
+    runs-on: ${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}
 
     steps:
       - name: Checkout Plugin
@@ -195,7 +195,7 @@ jobs:
     if: github.event.pull_request.draft != true
     permissions:
       contents: read
-    runs-on: ${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}
+    runs-on: ${{ github.repository == 'beply-es/BeplyPluginTemplate' && 'ubuntu-24.04' || github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}
     strategy:
       fail-fast: false
       matrix:
@@ -339,6 +339,7 @@ jobs:
       - name: Install Composer dependencies
         working-directory: facturascripts
         run: |
+          [ -f composer.lock ] || composer remove --dev --no-update phpstan/phpstan
           composer config platform.php 8.2.0
           composer config --json --merge policy.advisories.ignore '{"phpmailer/phpmailer":"Upstream FacturaScripts core tags (v2026.2/v2026.3) pin phpmailer/phpmailer 6.*; scoped to CI core test harness"}'
           composer install --no-interaction --prefer-dist --no-progress
@@ -567,6 +568,7 @@ jobs:
         if: steps.runtime-targets.outputs.has_tests == 'true'
         working-directory: facturascripts
         run: |
+          [ -f composer.lock ] || composer remove --dev --no-update phpstan/phpstan
           composer config platform.php 8.2.0
           composer config --json --merge policy.advisories.ignore '{"phpmailer/phpmailer":"Upstream FacturaScripts core tags (v2026.2/v2026.3) pin phpmailer/phpmailer 6.*; scoped to CI core test harness"}'
           composer install --no-interaction --prefer-dist --no-progress
@@ -766,6 +768,7 @@ jobs:
           E2E_TESTS_DIR: ${{ steps.e2e-targets.outputs.tests_dir }}
         run: |
           set -euo pipefail
+          [ -f composer.lock ] || composer remove --dev --no-update phpstan/phpstan
           log_dir="${RUNNER_TEMP}/e2e-deps"
           mkdir -p "${log_dir}"
 
