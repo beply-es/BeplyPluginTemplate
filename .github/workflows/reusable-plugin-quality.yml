@@ -42,7 +42,7 @@ jobs:
   prepare:
     name: Core matrix policy
     timeout-minutes: 5
-    runs-on: ${{ github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}
+    runs-on: ${{ vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}
     outputs:
       plugin_folder: ${{ steps.prepare.outputs.plugin_folder }}
       fs_default_ref: ${{ steps.prepare.outputs.fs_default_ref }}
@@ -141,7 +141,7 @@ jobs:
     needs: prepare
     if: ${{ !inputs.self_template }}
     timeout-minutes: 5
-    runs-on: ${{ github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}
+    runs-on: ${{ vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}
     steps:
       - name: Checkout Plugin
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

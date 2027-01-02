@@ -6,7 +6,7 @@ import yaml
 from yaml.tokens import AliasToken, AnchorToken, TagToken
 
 ARC_ONLY = "${{ vars.BEPLY_GHA_RUNNER == 'arc-runner-prio' && 'arc-runner-prio' || 'arc-runner-set' }}"
-CI_COMUN = "${{ github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}"
+CI_COMUN = "${{ vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}"
 REUSABLE_TEST_WORKFLOWS = frozenset({
     'reusable-plugin-quality.yml',
     'reusable-plugin-e2e.yml',
