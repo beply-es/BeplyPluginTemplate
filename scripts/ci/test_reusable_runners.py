@@ -46,6 +46,9 @@ class ReusableRunnerContractTests(unittest.TestCase):
     def test_reusable_test_workflows_require_ci_comun_without_secrets_and_arc_with_secrets(self):
         docs = {'reusable-plugin-quality.yml': workflow(f"  prepare:\n    runs-on: {CLOSED}\n    steps: []\n")}
         self.assertTrue(check_repository(docs))
+        # Excluding tags from ci-comun on secret-free repeatable jobs is forbidden (BEP-6497).
+        tag_excl = "${{ github.ref_type != 'tag' && vars.BEPLY_GHA_CI_COMUN != 'off' && 'ci-comun' || 'arc-runner-set' }}"
+        self.assertTrue(check_repository({'reusable-plugin-quality.yml': workflow(f"  prepare:\n    runs-on: {tag_excl}\n    steps: []\n")}))
         docs['reusable-plugin-quality.yml'] = workflow(f"  prepare:\n    runs-on: {CI_COMUN}\n    steps: []\n")
         self.assertEqual([], check_repository(docs))
 
